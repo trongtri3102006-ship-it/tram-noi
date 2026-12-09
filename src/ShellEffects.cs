@@ -17,6 +17,10 @@ namespace TramNoi
         private int orbitTo;
         private Rectangle regionOrbit;
         private bool glassApplied;
+        private bool glassStyled;
+        private double glassReflection = .33;
+
+        internal bool GlassStyled { get { return glassStyled; } }
 
         [StructLayout(LayoutKind.Sequential)]
         private struct FrameMargins { public int Left, Right, Top, Bottom; }
@@ -44,27 +48,133 @@ namespace TramNoi
 
         private void ApplyGlass()
         {
-            if (!IsHandleCreated) return;
-            bool enabled = state != null && state.Glass == true;
-            int backdrop = enabled ? 3 : 1;
-            int chrome = 2;
+            if (!IsHandleCreated || IsDisposed) return;
+            glassStyled = state != null && state.Glass == true && !SystemInformation.HighContrast;
+            int backdrop = glassStyled ? 3 : 1; // Desktop Acrylic or no backdrop.
+            int chrome = glassStyled ? 2 : 0;
             int dark = 1;
             DwmSetWindowAttribute(Handle, 2, ref chrome, sizeof(int));
             DwmSetWindowAttribute(Handle, 20, ref dark, sizeof(int));
             bool accepted = DwmSetWindowAttribute(Handle, 38, ref backdrop, sizeof(int)) >= 0;
-            var margins = new FrameMargins { Left = enabled && accepted ? -1 : 0 };
-            glassApplied = DwmExtendFrameIntoClientArea(Handle, ref margins) >= 0 && enabled && accepted;
+            var margins = new FrameMargins { Left = glassStyled && accepted ? -1 : 0 };
+            glassApplied = DwmExtendFrameIntoClientArea(Handle, ref margins) >= 0 && glassStyled && accepted;
             Invalidate(true);
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            base.WndProc(ref m);
+            // Refresh Acrylic and accessibility settings if Windows changes the composition.
+            if (state != null && state.Glass == true &&
+                (m.Msg == 0x031E || m.Msg == 0x031A || m.Msg == 0x001A)) ApplyGlass();
         }
 
         protected override void OnPaintBackground(PaintEventArgs e)
         {
+            if (!glassApplied) base.OnPaintBackground(e);
+            PaintWidgetBackdrop(e.Graphics, e.ClipRectangle, this);
+        }
+
+        internal bool PaintWidgetBackdrop(Graphics graphics, Rectangle clip, Control child)
+        {
+            if (!glassStyled) return PaintTrackBackdrop(graphics, clip, child);
+            Rectangle body = ExposedSurface();
+            for (Control control = child; control != null && control != this; control = control.Parent)
+                body.Offset(-control.Left, -control.Top);
             if (glassApplied)
             {
-                using (var brush = new SolidBrush(Color.Black)) e.Graphics.FillRectangle(brush, e.ClipRectangle);
+                // Leave the extended client frame clear so DWM supplies the blurred material.
+                var composition = graphics.CompositingMode;
+                graphics.CompositingMode = CompositingMode.SourceCopy;
+                try
+                {
+                    using (var clear = new SolidBrush(Color.FromArgb(0)))
+                        graphics.FillRectangle(clear, clip);
+                }
+                finally { graphics.CompositingMode = composition; }
+                return true;
             }
-            else base.OnPaintBackground(e);
-            PaintTrackBackdrop(e.Graphics, e.ClipRectangle, this);
+            if (body.Width < 2 || body.Height < 2) return false;
+            Color top = Color.FromArgb(47, 53, 59);
+            Color middle = Color.FromArgb(25, 29, 34);
+            Color bottom = Color.FromArgb(34, 41, 47);
+            if (GlassUsesArtwork) bottom = BlendGlassColor(bottom, trackAccent, .48);
+            using (var brush = new LinearGradientBrush(body, top, bottom, LinearGradientMode.Vertical))
+            {
+                brush.InterpolationColors = new ColorBlend
+                {
+                    Colors = new[] { top, middle, bottom },
+                    Positions = new[] { 0f, .54f, 1f }
+                };
+                graphics.FillRectangle(brush, Rectangle.Intersect(body, clip));
+            }
+            return true;
+        }
+
+        private bool GlassUsesArtwork
+        {
+            get { return !trackAccent.IsEmpty && media.Playing && (MusicPage || !expanded); }
+        }
+
+        private static Color BlendGlassColor(Color basis, Color tint, double amount)
+        {
+            return Color.FromArgb(Motion.Between(basis.R, tint.R, amount),
+                Motion.Between(basis.G, tint.G, amount), Motion.Between(basis.B, tint.B, amount));
+        }
+
+        private void MoveGlassReflection(Point pointer, bool inside)
+        {
+            if (!glassStyled) return;
+            Rectangle surface = ExposedSurface();
+            if (surface.Width < 6 || surface.Height < 6) return;
+            double ratio = Vertical ? (pointer.Y - surface.Top) / (double)surface.Height :
+                (pointer.X - surface.Left) / (double)surface.Width;
+            double target = inside ? .25 + .5 * Math.Max(0, Math.Min(1, ratio)) : .33;
+            double step = target - glassReflection;
+            if (Math.Abs(step) < .005) return;
+            double next = Motion.Enabled ? glassReflection + step * .48 : .33;
+            if (next == glassReflection) return;
+            glassReflection = next;
+            Invalidate(surface);
+        }
+
+        private void DrawGlassRim(Graphics graphics, Rectangle surface)
+        {
+            int radius = SurfaceRadius(surface);
+            var edge = Rectangle.Inflate(surface, -1, -1);
+            var inner = Rectangle.Inflate(surface, -2, -2);
+            if (inner.Width < 2 || inner.Height < 2) return;
+
+            Color ambient = Color.FromArgb(39, 223, 232, 239);
+            Color lower = Color.FromArgb(65, 174, 192, 203);
+            if (GlassUsesArtwork) lower = Color.FromArgb(118, BlendGlassColor(lower, trackAccent, .56));
+            using (var gradient = new LinearGradientBrush(edge, ambient, lower, 65f))
+            {
+                gradient.InterpolationColors = new ColorBlend
+                {
+                    Colors = new[] { Color.FromArgb(126, 236, 247, 255), ambient, Color.FromArgb(23, 235, 240, 245), lower },
+                    Positions = new[] { 0f, .35f, .69f, 1f }
+                };
+                using (var rim = new Pen(gradient, 1f))
+                using (var outline = Outline(edge, Math.Max(1, radius - 1)))
+                    graphics.DrawPath(rim, outline);
+            }
+
+            float center = (float)glassReflection;
+            using (var gloss = new LinearGradientBrush(inner, Color.Transparent, Color.Transparent,
+                Vertical ? LinearGradientMode.Vertical : LinearGradientMode.Horizontal))
+            {
+                gloss.InterpolationColors = new ColorBlend
+                {
+                    Colors = new[] { Color.Transparent, Color.FromArgb(0, Color.White),
+                        Color.FromArgb(75 + Motion.Between(0, 28, openness), Color.White),
+                        Color.FromArgb(0, Color.White), Color.Transparent },
+                    Positions = new[] { 0f, center - .19f, center, center + .19f, 1f }
+                };
+                using (var pen = new Pen(gloss, .85f))
+                using (var outline = Outline(inner, Math.Max(1, radius - 2)))
+                    graphics.DrawPath(pen, outline);
+            }
         }
 
         protected override CreateParams CreateParams

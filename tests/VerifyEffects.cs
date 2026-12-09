@@ -121,6 +121,39 @@ namespace TramNoi
                     form.Opacity = 0;
                     form.Show();
                     Wait();
+                    var settings = (Settings)Read(form, "state");
+                    settings.Glass = true;
+                    Call(form, "ApplyGlass");
+                    Check(form.GlassStyled == !SystemInformation.HighContrast,
+                        "glass honors the Windows high-contrast setting");
+                    if (form.GlassStyled)
+                    {
+                        // Test the painted fallback independently of the compositor or session type.
+                        Set(form, "glassApplied", false);
+                        Call(form, "SetExpanded", true);
+                        Wait();
+                        using (var image = new Bitmap(form.Width, form.Height))
+                        using (var graphics = Graphics.FromImage(image))
+                        {
+                            Check(form.PaintWidgetBackdrop(graphics, form.ClientRectangle, form),
+                                "glass without Acrylic paints a readable fallback");
+                            var top = image.GetPixel(form.Width / 2, 8);
+                            var center = image.GetPixel(form.Width / 2, form.Height / 2);
+                            Check(top.B <= 59 && top.R > center.R + 10 && center.R >= 25,
+                                "fallback highlights remain dark enough for muted text");
+                        }
+                        Call(form, "MoveGlassReflection", new Point(form.Width - 6, 12), true);
+                        Check(Motion.Enabled ? (double)Read(form, "glassReflection") > .4 :
+                            (double)Read(form, "glassReflection") == .33,
+                            "the reflection follows the pointer only when animations are enabled");
+                        Shot(form, "glass-expanded");
+                        Call(form, "SetExpanded", false);
+                        Wait();
+                        Shot(form, "glass-pill");
+                    }
+                    settings.Glass = false;
+                    Call(form, "ApplyGlass");
+                    Check(!form.GlassStyled && !(bool)Read(form, "glassApplied"), "switching off glass restores the regular surface");
                     var clip = new DataObject();
                     clip.SetText("Dữ liệu kéo thử");
                     Check((int)Call(form, "StoreDrop", clip) == 1 && File.ReadAllText(disk.Read().Files.Single()) == "Dữ liệu kéo thử",

@@ -37,6 +37,13 @@ namespace TramNoi
                         var settings = top.Single(i => i.Text == "Cài đặt");
                         Check(settings.DropDownItems.OfType<ToolStripMenuItem>().Any(i => i.Text == "Khởi động cùng Windows"),
                             "startup option is available in Settings");
+                        var glass = settings.DropDownItems.OfType<ToolStripMenuItem>().Single(i => i.Text == "Kính mờ");
+                        glass.PerformClick();
+                        Check(glass.Checked && new SettingsFile(path).Read().Glass == true,
+                            "glass can be enabled and saved from Settings");
+                        glass.PerformClick();
+                        Check(!glass.Checked && new SettingsFile(path).Read().Glass == false,
+                            "glass can be disabled from Settings");
                         string[] labels = { "Mở tệp nhạc…", "Mở lời bài hát .lrc…", "Tìm lời lại",
                             "Tự tìm lời bài hát", "Bỏ lời bài hát" };
                         Check(labels.All(label => settings.DropDownItems.OfType<ToolStripMenuItem>().Any(i => i.Text == label)) &&
@@ -52,9 +59,10 @@ namespace TramNoi
                     {
                         var top = menu.Items.OfType<ToolStripMenuItem>().ToArray();
                         var settings = top.Single(i => i.Text == "Cài đặt");
+                        var items = settings.DropDownItems.OfType<ToolStripMenuItem>().Select(i => i.Text);
                         Check(top.Any(i => i.Text == "Nhạc") && !top.Any(i => i.Text == "Vị trí") &&
-                            settings.DropDownItems.OfType<ToolStripMenuItem>().Single().Text == "Khởi động cùng Windows",
-                            "startup stays accessible outside Music without showing music-only actions");
+                            items.SequenceEqual(new[] { "Khởi động cùng Windows", "Kính mờ" }),
+                            "startup and glass stay accessible outside Music without showing music-only actions");
                     }
 
                     const string executable = @"C:\My Apps\Trạm Nổi\TramNoi.exe";

@@ -238,15 +238,9 @@ namespace TramNoi
                 SaveState();
             };
             menu.Items.Add(keepAbove);
-            var glass = new ToolStripMenuItem("Kính mờ") { Checked = state.Glass == true, CheckOnClick = true };
-            glass.CheckedChanged += delegate
-            {
-                state.Glass = glass.Checked;
-                SaveState();
-                ApplyGlass();
-                if (glass.Checked && !glassApplied) Notice("Windows không cung cấp lớp kính mờ cho cửa sổ này.");
-            };
+            var glass = CreateGlassItem();
             menu.Items.Add(glass);
+            menu.Opening += delegate { glass.Checked = state.Glass == true; };
             var waveform = new ToolStripMenuItem("Phổ âm thanh hệ thống") { Checked = state.Spectrum != false, CheckOnClick = true };
             waveform.CheckedChanged += delegate
             {
@@ -372,6 +366,7 @@ namespace TramNoi
 
             Point pointer = PointToClient(Cursor.Position);
             bool inside = ClientRectangle.Contains(pointer) && (Region == null || Region.IsVisible(pointer));
+            MoveGlassReflection(pointer, inside && !paused);
             FollowInteraction(inside, paused, foreignSwitch, interactionTime.ElapsedMilliseconds);
         }
 
@@ -763,6 +758,19 @@ namespace TramNoi
             return item;
         }
 
+        private ToolStripMenuItem CreateGlassItem()
+        {
+            var item = new ToolStripMenuItem("Kính mờ") { Checked = state.Glass == true };
+            item.Click += delegate
+            {
+                state.Glass = state.Glass != true;
+                item.Checked = state.Glass == true;
+                SaveState();
+                ApplyGlass();
+            };
+            return item;
+        }
+
         private ContextMenuStrip BuildQuickMenu()
         {
             var menu = new ContextMenuStrip { BackColor = Surface, ForeColor = TextColor,
@@ -774,6 +782,7 @@ namespace TramNoi
             settings.DropDown.Renderer = menu.Renderer;
             var items = settings.DropDownItems;
             items.Add(CreateStartupItem());
+            items.Add(CreateGlassItem());
             if (MusicPage)
             {
                 items.Add(new ToolStripSeparator());
@@ -950,9 +959,11 @@ namespace TramNoi
             var surface = ExposedSurface();
             if (surface.Width < 4 || surface.Height < 4) return;
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            using (var border = new Pen(openness < .03 ? Motion.Gray(82) : Line))
-            using (var outline = Outline(Rectangle.Inflate(surface, -1, -1), Math.Max(1, SurfaceRadius(surface) - 1)))
-                e.Graphics.DrawPath(border, outline);
+            if (glassStyled) DrawGlassRim(e.Graphics, surface);
+            else
+                using (var border = new Pen(openness < .03 ? Motion.Gray(82) : Line))
+                using (var outline = Outline(Rectangle.Inflate(surface, -1, -1), Math.Max(1, SurfaceRadius(surface) - 1)))
+                    e.Graphics.DrawPath(border, outline);
             var orbit = OrbitArea();
             if (!orbit.IsEmpty) PaintTimerRing(e.Graphics, orbit);
             DrawPrivacy(e.Graphics, surface);

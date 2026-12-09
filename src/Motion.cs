@@ -214,7 +214,8 @@ namespace TramNoi
             Color background = backdrop == null ? Dark : backdrop.BackColor;
             using (var clear = new SolidBrush(background)) e.Graphics.FillRectangle(clear, ClientRectangle);
             var widget = backdrop as Widget;
-            bool hasTint = widget != null && widget.PaintTrackBackdrop(e.Graphics, ClientRectangle, this);
+            bool hasTint = widget != null && widget.PaintWidgetBackdrop(e.Graphics, ClientRectangle, this);
+            bool glass = widget != null && widget.GlassStyled;
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             var box = new Rectangle(0, 0, Width - 1, Height - 1);
             int insetX = (int)Math.Round(box.Width * (1 - scale) / 2);
@@ -227,10 +228,22 @@ namespace TramNoi
             if (!Enabled && !Selected) fill = Ghost ? background.R : 23;
             Color letters = fill >= 131 ? Dark : !Enabled ? Motion.Gray(111) : Light;
             Color buttonFill = hasTint && Ghost && selection < .01 ? Color.FromArgb(Motion.Between(0, 38, tone), Light) : Motion.Gray(fill);
-            using (var outline = Motion.RoundRect(box, 10))
-            using (var brush = new SolidBrush(buttonFill))
+            using (var outline = Motion.RoundRect(box, glass ? Math.Min(17, box.Height / 2) : 10))
             {
-                e.Graphics.FillPath(brush, outline);
+                if (glass && !(Ghost && selection < .01))
+                {
+                    int top = Math.Min(255, fill + 12);
+                    int bottom = Math.Max(0, fill - 4);
+                    using (var sheen = new LinearGradientBrush(box, Motion.Gray(top), Motion.Gray(bottom),
+                        LinearGradientMode.Vertical))
+                        e.Graphics.FillPath(sheen, outline);
+                    if (Enabled && (tone > .01 || selection > .01))
+                        using (var light = new Pen(Color.FromArgb(Motion.Between(26, 88, Math.Max(tone, selection)), Light)))
+                            e.Graphics.DrawPath(light, outline);
+                }
+                else
+                    using (var brush = new SolidBrush(buttonFill))
+                        e.Graphics.FillPath(brush, outline);
             }
 
             TextFormatFlags alignment = TextAlign == ContentAlignment.MiddleLeft ?
