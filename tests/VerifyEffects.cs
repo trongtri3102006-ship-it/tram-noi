@@ -23,6 +23,14 @@ namespace TramNoi
         private static extern int sqlite3_exec(IntPtr database, byte[] query, IntPtr callback, IntPtr data, IntPtr error);
         [DllImport("winsqlite3.dll", CallingConvention = CallingConvention.Cdecl)]
         private static extern int sqlite3_close(IntPtr database);
+        [DllImport("user32.dll")]
+        private static extern int GetWindowRgn(IntPtr window, IntPtr region);
+        [DllImport("gdi32.dll")]
+        private static extern IntPtr CreateRectRgn(int left, int top, int right, int bottom);
+        [DllImport("gdi32.dll")]
+        private static extern bool PtInRegion(IntPtr region, int x, int y);
+        [DllImport("gdi32.dll")]
+        private static extern bool DeleteObject(IntPtr handle);
 
         private static void Check(bool value, string label)
         {
@@ -68,6 +76,33 @@ namespace TramNoi
             {
                 form.DrawToBitmap(bmp, form.ClientRectangle);
                 bmp.Save(Path.Combine(root, name + ".png"), ImageFormat.Png);
+            }
+        }
+
+        private static void CheckGlassCorners(Widget form, string state)
+        {
+            var body = (Rectangle)Call(form, "ExposedSurface");
+            var points = new[] { body.Location, new Point(body.Right - 1, body.Top),
+                new Point(body.Left, body.Bottom - 1), new Point(body.Right - 1, body.Bottom - 1) };
+            var region = CreateRectRgn(0, 0, 0, 0);
+            try
+            {
+                Check(GetWindowRgn(form.Handle, region) > 0 && points.All(p => !PtInRegion(region, p.X, p.Y)) &&
+                    PtInRegion(region, body.Left + body.Width / 2, body.Top + body.Height / 2),
+                    "Windows clips all four glass corners in " + state);
+            }
+            finally { DeleteObject(region); }
+
+            using (var image = new Bitmap(form.Width, form.Height))
+            using (var graphics = Graphics.FromImage(image))
+            {
+                foreach (var background in new[] { Color.White, Color.FromArgb(18, 18, 18) })
+                {
+                    graphics.Clear(background);
+                    form.PaintWidgetBackdrop(graphics, form.ClientRectangle, form);
+                    Check(points.All(p => image.GetPixel(p.X, p.Y).ToArgb() == background.ToArgb()),
+                        "glass leaves the background untouched at the corners in " + state);
+                }
             }
         }
 
@@ -128,19 +163,23 @@ namespace TramNoi
                         "glass honors the Windows high-contrast setting");
                     if (form.GlassStyled)
                     {
-                        // Test the painted fallback independently of the compositor or session type.
-                        Set(form, "glassApplied", false);
                         Call(form, "SetExpanded", true);
                         Wait();
+                        form.Opacity = .99;
+                        Call(form, "ApplyGlass");
+                        Check(form.Opacity > .94 && form.Opacity < .98,
+                            "glass uses light opacity on the shaped window");
+                        CheckGlassCorners(form, "expanded");
+                        form.Opacity = 0;
                         using (var image = new Bitmap(form.Width, form.Height))
                         using (var graphics = Graphics.FromImage(image))
                         {
                             Check(form.PaintWidgetBackdrop(graphics, form.ClientRectangle, form),
-                                "glass without Acrylic paints a readable fallback");
+                                "glass paints a readable surface");
                             var top = image.GetPixel(form.Width / 2, 8);
                             var center = image.GetPixel(form.Width / 2, form.Height / 2);
                             Check(top.B <= 59 && top.R > center.R + 10 && center.R >= 25,
-                                "fallback highlights remain dark enough for muted text");
+                                "glass highlights remain dark enough for muted text");
                         }
                         Call(form, "MoveGlassReflection", new Point(form.Width - 6, 12), true);
                         Check(Motion.Enabled ? (double)Read(form, "glassReflection") > .4 :
@@ -149,11 +188,19 @@ namespace TramNoi
                         Shot(form, "glass-expanded");
                         Call(form, "SetExpanded", false);
                         Wait();
+                        CheckGlassCorners(form, "compact");
                         Shot(form, "glass-pill");
+                        Call(form, "SnapTo", Screen.PrimaryScreen, 2);
+                        Wait();
+                        CheckGlassCorners(form, "right edge");
+                        Call(form, "SnapTo", Screen.PrimaryScreen, 1);
+                        Wait();
                     }
                     settings.Glass = false;
+                    form.Opacity = .99;
                     Call(form, "ApplyGlass");
-                    Check(!form.GlassStyled && !(bool)Read(form, "glassApplied"), "switching off glass restores the regular surface");
+                    Check(!form.GlassStyled && form.Opacity == 1, "switching off glass restores the opaque regular surface");
+                    form.Opacity = 0;
                     var clip = new DataObject();
                     clip.SetText("Dữ liệu kéo thử");
                     Check((int)Call(form, "StoreDrop", clip) == 1 && File.ReadAllText(disk.Read().Files.Single()) == "Dữ liệu kéo thử",

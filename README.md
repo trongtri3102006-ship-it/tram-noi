@@ -2,7 +2,7 @@
 
 Trạm Nổi là thanh tiện ích nổi cho Windows. Khi thu gọn, viên thuốc hiển thị giờ và mức pin nếu máy có pin. Rê chuột để mở bảng nhạc, lịch, công cụ và vị trí.
 
-**[Tải TramNoi.exe (v1.9.7)](https://tram-noi-windows.le-kiet-base-9417.chatgpt.site/TramNoi.exe)** · [Trang tải](https://tram-noi-windows.le-kiet-base-9417.chatgpt.site/) · [Mã nguồn ZIP](https://tram-noi-windows.le-kiet-base-9417.chatgpt.site/TramNoi-Source.zip)
+**[Tải TramNoi.exe (v1.9.8)](https://tram-noi-windows.le-kiet-base-9417.chatgpt.site/TramNoi.exe)** · [Trang tải](https://tram-noi-windows.le-kiet-base-9417.chatgpt.site/) · [Mã nguồn ZIP](https://tram-noi-windows.le-kiet-base-9417.chatgpt.site/TramNoi-Source.zip)
 
 ![Mục Nhạc trong Trạm Nổi trên Windows](docs/nhac.png)
 
@@ -13,16 +13,16 @@ Trạm Nổi là thanh tiện ích nổi cho Windows. Khi thu gọn, viên thu�
 3. Rê chuột lên viên thuốc để mở. Dùng hai mũi tên bên hông để đổi mục. Trạm Nổi nhớ mục đã chọn trong phiên hiện tại và về **Nhạc** khi khởi động lại.
 4. Mở mục **Vị trí** để chọn màn hình và ghim ở trên giữa, giữa cạnh trái hoặc giữa cạnh phải. Dùng biểu tượng ở khay hệ thống để thoát.
 
-Bản 1.9.7 chưa ký số. Bạn có thể kiểm tra bản tải bằng lệnh `Get-FileHash .\TramNoi.exe -Algorithm SHA256`.
+Bản 1.9.8 chưa ký số. Bạn có thể kiểm tra bản tải bằng lệnh `Get-FileHash .\TramNoi.exe -Algorithm SHA256`.
 
 ```text
-549B65ED8272E7ED83AF85A43FAC8E957F50F6200CFA0ECCA03CB342FD371FA6
+46F5DCD2ADE10E6352BD5B29E8DFE004FC7C901ACCE0BF5699C621BAFC50BDC9
 ```
 
-## Mới trong 1.9.7
+## Kính mờ trong 1.9.8
 
-- **Kính mờ** có viền phản sáng theo con trỏ, các nút bo mềm và màu viền lấy từ ảnh bìa khi phát nhạc.
-- Bật trong **⋯ → Cài đặt → Kính mờ** hoặc từ menu ở khay hệ thống. Ứng dụng dùng Acrylic khi Windows hỗ trợ, hoặc dùng nền tối chuyển sắc để giữ độ đọc. Chế độ tương phản cao của Windows sẽ tạm tắt hiệu ứng kính.
+- **Kính mờ** dùng nền tối hơi trong, viền phản sáng theo con trỏ và màu viền lấy từ ảnh bìa. Nền được cắt theo các góc bo khi mở rộng, thu gọn và đặt ở mép màn hình.
+- Bật trong **⋯ → Cài đặt → Kính mờ** hoặc từ menu ở khay hệ thống. Chế độ tương phản cao của Windows sẽ tạm tắt hiệu ứng kính.
 
 ## Mới trong 1.9.6
 

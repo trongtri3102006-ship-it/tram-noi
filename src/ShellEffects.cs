@@ -10,26 +10,17 @@ namespace TramNoi
     internal sealed partial class Widget
     {
         private const int OrbitExtent = 42;
+        private const double GlassOpacity = .96;
         private bool fullscreenHidden;
         private long nextFullscreenCheck;
         private int orbitSpace;
         private int orbitFrom;
         private int orbitTo;
         private Rectangle regionOrbit;
-        private bool glassApplied;
         private bool glassStyled;
         private double glassReflection = .33;
 
         internal bool GlassStyled { get { return glassStyled; } }
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct FrameMargins { public int Left, Right, Top, Bottom; }
-
-        [DllImport("dwmapi.dll")]
-        private static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
-
-        [DllImport("dwmapi.dll")]
-        private static extern int DwmExtendFrameIntoClientArea(IntPtr window, ref FrameMargins margins);
 
         [DllImport("user32.dll")]
         private static extern bool GetWindowRect(IntPtr window, out NativeBounds bounds);
@@ -48,65 +39,67 @@ namespace TramNoi
 
         private void ApplyGlass()
         {
-            if (!IsHandleCreated || IsDisposed) return;
+            if (IsDisposed) return;
             glassStyled = state != null && state.Glass == true && !SystemInformation.HighContrast;
-            int backdrop = glassStyled ? 3 : 1; // Desktop Acrylic or no backdrop.
-            int chrome = glassStyled ? 2 : 0;
-            int dark = 1;
-            DwmSetWindowAttribute(Handle, 2, ref chrome, sizeof(int));
-            DwmSetWindowAttribute(Handle, 20, ref dark, sizeof(int));
-            bool accepted = DwmSetWindowAttribute(Handle, 38, ref backdrop, sizeof(int)) >= 0;
-            var margins = new FrameMargins { Left = glassStyled && accepted ? -1 : 0 };
-            glassApplied = DwmExtendFrameIntoClientArea(Handle, ref margins) >= 0 && glassStyled && accepted;
+            // A system backdrop can cover the rectangular frame despite the custom window region.
+            // Layer only the widget's own drawing so both the body and hit test keep the same shape.
+            if (Opacity > 0) Opacity = glassStyled ? GlassOpacity : 1;
             Invalidate(true);
         }
 
         protected override void WndProc(ref Message m)
         {
             base.WndProc(ref m);
-            // Refresh Acrylic and accessibility settings if Windows changes the composition.
+            // Refresh the material if Windows changes accessibility settings.
             if (state != null && state.Glass == true &&
-                (m.Msg == 0x031E || m.Msg == 0x031A || m.Msg == 0x001A)) ApplyGlass();
+                (m.Msg == 0x031A || m.Msg == 0x001A)) ApplyGlass();
         }
 
         protected override void OnPaintBackground(PaintEventArgs e)
         {
-            if (!glassApplied) base.OnPaintBackground(e);
-            PaintWidgetBackdrop(e.Graphics, e.ClipRectangle, this);
+            if (glassStyled)
+            {
+                PaintWidgetBackdrop(e.Graphics, e.ClipRectangle, this);
+                var orbit = OrbitArea();
+                if (!orbit.IsEmpty)
+                    using (var ink = new SolidBrush(Ink))
+                        e.Graphics.FillEllipse(ink, orbit);
+            }
+            else
+            {
+                base.OnPaintBackground(e);
+                PaintTrackBackdrop(e.Graphics, e.ClipRectangle, this);
+            }
         }
 
         internal bool PaintWidgetBackdrop(Graphics graphics, Rectangle clip, Control child)
         {
             if (!glassStyled) return PaintTrackBackdrop(graphics, clip, child);
             Rectangle body = ExposedSurface();
+            int radius = SurfaceRadius(body);
             for (Control control = child; control != null && control != this; control = control.Parent)
                 body.Offset(-control.Left, -control.Top);
-            if (glassApplied)
-            {
-                // Leave the extended client frame clear so DWM supplies the blurred material.
-                var composition = graphics.CompositingMode;
-                graphics.CompositingMode = CompositingMode.SourceCopy;
-                try
-                {
-                    using (var clear = new SolidBrush(Color.FromArgb(0)))
-                        graphics.FillRectangle(clear, clip);
-                }
-                finally { graphics.CompositingMode = composition; }
-                return true;
-            }
-            if (body.Width < 2 || body.Height < 2) return false;
-            Color top = Color.FromArgb(47, 53, 59);
+            if (body.Width < 2 || body.Height < 2 || !body.IntersectsWith(clip)) return false;
+            Color top = Color.FromArgb(42, 48, 54);
             Color middle = Color.FromArgb(25, 29, 34);
             Color bottom = Color.FromArgb(34, 41, 47);
             if (GlassUsesArtwork) bottom = BlendGlassColor(bottom, trackAccent, .48);
             using (var brush = new LinearGradientBrush(body, top, bottom, LinearGradientMode.Vertical))
+            using (var outline = Outline(body, radius))
             {
                 brush.InterpolationColors = new ColorBlend
                 {
                     Colors = new[] { top, middle, bottom },
                     Positions = new[] { 0f, .54f, 1f }
                 };
-                graphics.FillRectangle(brush, Rectangle.Intersect(body, clip));
+                var previous = graphics.Save();
+                try
+                {
+                    graphics.SetClip(clip, CombineMode.Intersect);
+                    graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                    graphics.FillPath(brush, outline);
+                }
+                finally { graphics.Restore(previous); }
             }
             return true;
         }
