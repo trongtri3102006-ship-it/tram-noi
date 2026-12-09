@@ -1,0 +1,51 @@
+# Trạm Nổi
+
+Trạm Nổi là thanh tiện ích nổi cho Windows. Khi thu gọn, viên thuốc hiển thị giờ và mức pin nếu máy có pin. Rê chuột để mở bảng nhạc, lịch, công cụ và vị trí.
+
+**[Tải TramNoi.exe (v1.9.4)](https://tram-noi-windows.le-kiet-base-9417.chatgpt.site/TramNoi.exe)** · [Trang tải](https://tram-noi-windows.le-kiet-base-9417.chatgpt.site/) · [Mã nguồn ZIP](https://tram-noi-windows.le-kiet-base-9417.chatgpt.site/TramNoi-Source.zip)
+
+![Mục Nhạc trong Trạm Nổi trên Windows](docs/nhac.png)
+
+## Tải và sử dụng
+
+1. Tải **TramNoi.exe** từ [trang phát hành](https://tram-noi-windows.le-kiet-base-9417.chatgpt.site/).
+2. Mở tệp trên Windows 10 (phiên bản 2004 trở lên) hoặc Windows 11 có .NET Framework 4.7.2 trở lên. Ứng dụng chạy từ một tệp và không cần trình cài đặt.
+3. Rê chuột lên viên thuốc để mở. Dùng hai mũi tên bên hông để đổi mục. Trạm Nổi nhớ mục đã chọn trong phiên hiện tại và về **Nhạc** khi khởi động lại.
+4. Mở mục **Vị trí** để chọn màn hình và ghim ở trên giữa, giữa cạnh trái hoặc giữa cạnh phải. Dùng biểu tượng ở khay hệ thống để thoát.
+
+Bản 1.9.4 chưa ký số. Bạn có thể kiểm tra bản tải bằng lệnh `Get-FileHash .\TramNoi.exe -Algorithm SHA256`.
+
+```text
+FCCF18CC6EDD804C500112A36ABABCA6E317ADA839A2BF008979BB83E4A23292
+```
+
+## Tính năng
+
+- **Nhạc** đọc bài đang phát, ảnh bìa và tiến độ khi ứng dụng hoặc trình duyệt cung cấp chúng cho Windows. Mở nút lời bài hát để kéo dài viên thuốc. Trong **⋯ → Cài đặt** có tùy chọn mở tệp nhạc, mở tệp `.lrc`, tìm lại lời và bật hoặc tắt tự tìm lời.
+- **Vị trí** thu gọn viên thuốc về một phần mép khi trình duyệt đang ở phía trước hoặc khi bật thu nhỏ thủ công. Rê chuột vào phần mép còn thấy để mở lại.
+- **Hôm nay**, **Lịch** và **Công cụ** có hẹn giờ, đồng hồ bấm giờ, theo dõi lượng nước, việc cần làm, khay tệp và công cụ đọc chữ từ ảnh.
+- Trạm Nổi báo thay đổi âm lượng và trạng thái sạc. Mức pin chỉ hiện khi Windows nhận được dữ liệu pin.
+
+## Dữ liệu trên máy
+
+Ứng dụng lưu cài đặt và dữ liệu tiện ích ở `%LOCALAPPDATA%\TramNoi`. Khi sử dụng các tính năng tương ứng, ứng dụng có thể gửi thông tin bài hát đến LRCLIB, truy xuất ảnh bìa từ máy chủ ảnh YouTube và tra cứu thời tiết qua Open-Meteo. Có thể bật hoặc tắt tự tìm lời trong **Cài đặt**.
+
+## Biên dịch
+
+Bạn có thể lấy mã nguồn từ nút **Code → Download ZIP** trên GitHub hoặc chạy `git clone https://github.com/trongtri3102006-ship-it/tram-noi.git`.
+
+Cài [.NET SDK](https://dotnet.microsoft.com/download/dotnet), [.NET Framework 4.7.2 Developer Pack](https://dotnet.microsoft.com/download/dotnet-framework/net472) và [Windows SDK](https://developer.microsoft.com/windows/downloads/windows-sdk/) từ phiên bản 10.0.19041.0 có tệp `Windows.winmd`. Giải nén mã nguồn, mở PowerShell trong thư mục vừa giải nén và chạy:
+
+```powershell
+.\build.ps1
+```
+
+Tệp thực thi nằm tại `build\TramNoi.exe`. Lệnh `.\build.ps1 -Test` chạy các bộ kiểm tra cho vị trí, chuyển cảnh, menu, màu ảnh bìa, âm lượng và trạng thái sạc. Chạy kiểm tra trong phiên Windows có giao diện đồ họa.
+
+- `src/` chứa mã C# WinForms và phần tích hợp Windows.
+- `assets/` chứa biểu tượng ứng dụng.
+- `tests/` chứa kiểm thử và công cụ kiểm tra tích hợp Windows.
+
+## Phát hành phiên bản mới
+
+Biên dịch và chạy kiểm thử, cập nhật phiên bản và SHA-256, rồi đăng tệp `TramNoi.exe` cùng gói ZIP chứa README, script biên dịch, mã nguồn, biểu tượng và kiểm thử. Mở liên kết tải trong một phiên trình duyệt chưa đăng nhập để kiểm tra quyền tải công khai.
