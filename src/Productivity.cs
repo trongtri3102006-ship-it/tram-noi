@@ -120,11 +120,18 @@ namespace TramNoi
             var timer = LabelAt(page, "", timerX, 32, column, 31, numberSize, TextColor, true);
             var elapsed = LabelAt(page, "", watchX, 32, column, 31, numberSize, TextColor, true);
             var water = LabelAt(page, "", waterX, 32, column, 31, numberSize, TextColor, true);
-            ButtonAt(page, "Điều khiển", timerX, 71, column, 29,
-                delegate { ShowDetails("Hẹn giờ và mục tiêu nước", (surface, owner, redraw) => BuildOverviewDetails(surface, owner)); })
-                .AccessibleName = "Điều khiển hẹn giờ và mục tiêu nước";
-            var watch = ButtonAt(page, "Bắt đầu", watchX, 71, column, 29, ToggleStopwatch);
-            ButtonAt(page, "+250 ml", waterX, 71, column, 29, delegate { ChangeWater(250); }, true);
+            ButtonAt(page, "Hẹn giờ", timerX, 71, column, 29,
+                delegate { ShowFeature(0, "Hẹn giờ", BuildTimerFeature); });
+            var watch = ButtonAt(page, "Bắt đầu", watchX, 71, column, 29, delegate
+            {
+                ToggleStopwatch();
+                ShowFeature(0, "Bấm giờ", BuildStopwatchFeature);
+            });
+            ButtonAt(page, "+250 ml", waterX, 71, column, 29, delegate
+            {
+                ChangeWater(250);
+                ShowFeature(0, "Nước uống", BuildWaterFeature);
+            }, true);
             WhilePageVisible(timer, delegate
             {
                 timer.Text = TimeDisplay(CountdownRemaining(), true);
@@ -132,6 +139,78 @@ namespace TramNoi
                 water.Text = WaterToday + " ml";
                 watch.Text = stopwatch.IsRunning ? "Tạm dừng" : "Bắt đầu";
             });
+        }
+
+        private void BuildTimerFeature()
+        {
+            FeatureBackButton();
+            ButtonAt(page, "Chi tiết", page.Width - 88, 4, 75, 25,
+                delegate { ShowDetails("Hẹn giờ và mục tiêu nước", (surface, owner, redraw) => BuildOverviewDetails(surface, owner)); });
+            var remaining = LabelAt(page, "", 13, 33, 135, 34, 17F, TextColor, true);
+            var minutes = new NumericUpDown { Bounds = new Rectangle(13, 78, 57, 26),
+                Minimum = 1, Maximum = 180, Value = timerMinutes, AccessibleName = "Số phút đếm ngược",
+                BackColor = Ink, ForeColor = TextColor };
+            page.Controls.Add(minutes);
+            minutes.ValueChanged += delegate { ChangeTimerMinutes((int)minutes.Value); };
+            var run = ButtonAt(page, "", 76, 75, 92, 30, ToggleCountdown, true);
+            ButtonAt(page, "Đặt lại", 174, 75, 75, 30, ResetCountdown);
+            WhilePageVisible(remaining, delegate
+            {
+                remaining.Text = TimeDisplay(CountdownRemaining(), true);
+                run.Text = countdown.IsRunning ? "Tạm dừng" : "Bắt đầu";
+                minutes.Enabled = !countdown.IsRunning;
+            });
+        }
+
+        private void ToggleCountdown()
+        {
+            if (countdown.IsRunning)
+            {
+                timerRemaining = CountdownRemaining();
+                countdown.Reset();
+            }
+            else
+            {
+                if (timerRemaining <= TimeSpan.Zero)
+                    countdownDuration = timerRemaining = TimeSpan.FromMinutes(timerMinutes);
+                countdown.Restart();
+            }
+        }
+
+        private void ResetCountdown()
+        {
+            countdown.Reset();
+            ChangeTimerMinutes(timerMinutes);
+        }
+
+        private void ChangeTimerMinutes(int minutes)
+        {
+            timerMinutes = minutes;
+            focusPhase = FocusPhase.Off;
+            countdownDuration = timerRemaining = TimeSpan.FromMinutes(timerMinutes);
+        }
+
+        private void BuildStopwatchFeature()
+        {
+            FeatureBackButton();
+            var elapsed = LabelAt(page, "", 13, 33, 150, 34, 17F, TextColor, true);
+            var run = ButtonAt(page, "", 13, 75, 100, 30, ToggleStopwatch, true);
+            ButtonAt(page, "Đặt lại", 119, 75, 83, 30, delegate { stopwatch.Reset(); });
+            WhilePageVisible(elapsed, delegate
+            {
+                elapsed.Text = TimeDisplay(stopwatch.Elapsed, false);
+                run.Text = stopwatch.IsRunning ? "Tạm dừng" : "Bắt đầu";
+            });
+        }
+
+        private void BuildWaterFeature()
+        {
+            FeatureBackButton();
+            var water = LabelAt(page, "", 13, 33, page.Width - 26, 34, 14F, TextColor, true);
+            ButtonAt(page, "+250 ml", 13, 75, 78, 30, delegate { ChangeWater(250); }, true);
+            ButtonAt(page, "−250 ml", 97, 75, 78, 30, delegate { ChangeWater(-250); });
+            ButtonAt(page, "Mục tiêu", 181, 75, 74, 30, delegate { ShowWaterGoal(this); });
+            WhilePageVisible(water, delegate { water.Text = WaterToday + " / " + state.WaterGoal + " ml"; });
         }
 
         private void ToggleStopwatch()
@@ -160,32 +239,9 @@ namespace TramNoi
                 Minimum = 1, Maximum = 180, Value = timerMinutes, AccessibleName = "Số phút đếm ngược",
                 BackColor = Ink, ForeColor = TextColor };
             page.Controls.Add(minutes);
-            var timerButton = ButtonAt(page, "", 76, 133, 90, 32, delegate
-            {
-                if (countdown.IsRunning)
-                {
-                    timerRemaining = CountdownRemaining();
-                    countdown.Reset();
-                }
-                else
-                {
-                    if (timerRemaining <= TimeSpan.Zero)
-                        countdownDuration = timerRemaining = TimeSpan.FromMinutes(timerMinutes);
-                    countdown.Restart();
-                }
-            }, true);
-            ButtonAt(page, "↺", 173, 133, 34, 32, delegate
-            {
-                countdown.Reset();
-                focusPhase = FocusPhase.Off;
-                countdownDuration = timerRemaining = TimeSpan.FromMinutes(timerMinutes);
-            }).AccessibleName = "Đặt lại bộ đếm";
-            minutes.ValueChanged += delegate
-            {
-                timerMinutes = (int)minutes.Value;
-                focusPhase = FocusPhase.Off;
-                countdownDuration = timerRemaining = TimeSpan.FromMinutes(timerMinutes);
-            };
+            var timerButton = ButtonAt(page, "", 76, 133, 90, 32, ToggleCountdown, true);
+            ButtonAt(page, "↺", 173, 133, 34, 32, ResetCountdown).AccessibleName = "Đặt lại bộ đếm";
+            minutes.ValueChanged += delegate { ChangeTimerMinutes((int)minutes.Value); };
 
             var stopwatchButton = ButtonAt(page, "", 233, 133, 118, 32, ToggleStopwatch);
             ButtonAt(page, "Đặt lại", 359, 133, 80, 32, delegate { stopwatch.Reset(); });

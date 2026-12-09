@@ -9,7 +9,7 @@ using System.Windows.Forms;
 [assembly: System.Reflection.AssemblyTitle("Trạm Nổi")]
 [assembly: System.Reflection.AssemblyDescription("Thanh tiện ích nổi cho Windows")]
 [assembly: System.Reflection.AssemblyProduct("Trạm Nổi")]
-[assembly: System.Reflection.AssemblyVersion("1.9.5.0")]
+[assembly: System.Reflection.AssemblyVersion("1.9.6.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.7.2")]
 namespace TramNoi
 {

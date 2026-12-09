@@ -2,7 +2,7 @@
 
 Trạm Nổi là thanh tiện ích nổi cho Windows. Khi thu gọn, viên thuốc hiển thị giờ và mức pin nếu máy có pin. Rê chuột để mở bảng nhạc, lịch, công cụ và vị trí.
 
-**[Tải TramNoi.exe (v1.9.5)](https://tram-noi-windows.le-kiet-base-9417.chatgpt.site/TramNoi.exe)** · [Trang tải](https://tram-noi-windows.le-kiet-base-9417.chatgpt.site/) · [Mã nguồn ZIP](https://tram-noi-windows.le-kiet-base-9417.chatgpt.site/TramNoi-Source.zip)
+**[Tải TramNoi.exe (v1.9.6)](https://tram-noi-windows.le-kiet-base-9417.chatgpt.site/TramNoi.exe)** · [Trang tải](https://tram-noi-windows.le-kiet-base-9417.chatgpt.site/) · [Mã nguồn ZIP](https://tram-noi-windows.le-kiet-base-9417.chatgpt.site/TramNoi-Source.zip)
 
 ![Mục Nhạc trong Trạm Nổi trên Windows](docs/nhac.png)
 
@@ -13,17 +13,17 @@ Trạm Nổi là thanh tiện ích nổi cho Windows. Khi thu gọn, viên thu�
 3. Rê chuột lên viên thuốc để mở. Dùng hai mũi tên bên hông để đổi mục. Trạm Nổi nhớ mục đã chọn trong phiên hiện tại và về **Nhạc** khi khởi động lại.
 4. Mở mục **Vị trí** để chọn màn hình và ghim ở trên giữa, giữa cạnh trái hoặc giữa cạnh phải. Dùng biểu tượng ở khay hệ thống để thoát.
 
-Bản 1.9.5 chưa ký số. Bạn có thể kiểm tra bản tải bằng lệnh `Get-FileHash .\TramNoi.exe -Algorithm SHA256`.
+Bản 1.9.6 chưa ký số. Bạn có thể kiểm tra bản tải bằng lệnh `Get-FileHash .\TramNoi.exe -Algorithm SHA256`.
 
 ```text
-43DF4C347890E2AD5723076496A83997F2A8A3919758937C0FC571416F017D59
+B5E1406E0AA485BAAB79D44D423B25848CE9C5B0427356AD085E495A3DF3CDB5
 ```
 
-## Mới trong 1.9.5
+## Mới trong 1.9.6
 
-- Bật **⋯ → Cài đặt → Khởi động cùng Windows** hoặc dùng mục cùng tên trong menu khay hệ thống. Trạm Nổi sẽ mở khi bạn đăng nhập tài khoản Windows này. Tùy chọn mặc định tắt và dùng đường dẫn hiện tại của tệp `TramNoi.exe`.
-- Khi bấm một nút hoặc dùng tính năng, mục đang dùng được giữ mở ngay cả khi con trỏ rời viên thuốc hoặc bạn đổi cửa sổ. Bấm nút thu gọn hoặc nhấn **Esc** khi Trạm Nổi đang nhận bàn phím để thu lại. Nếu chỉ rê chuột xem, chế độ tự thu gọn vẫn hoạt động.
-- Khi kéo và thả tệp lên viên thuốc, Trạm Nổi lưu lối tắt, chuyển sang **Công cụ** và giữ mục đó mở cùng thông báo của **Khay tệp**.
+- Khi thả tệp lên viên thuốc, Trạm Nổi lưu lối tắt và mở **Khay tệp** ngay trong viên thuốc. Chọn tệp để mở hoặc bấm **Quản lý khay**.
+- Bấm **Hẹn giờ** trong **Hôm nay** để điều khiển bộ đếm ngay trong viên thuốc. Khi tự thu nhỏ, bộ đếm tiếp tục chạy. Rê chuột vào lại để mở đúng chức năng vừa dùng. Bấm **Quay lại** để về mục chính.
+- Tùy chọn **⋯ → Cài đặt → Khởi động cùng Windows** vẫn có trong menu viên thuốc và khay hệ thống. Tùy chọn mặc định tắt.
 
 ## Tính năng
 

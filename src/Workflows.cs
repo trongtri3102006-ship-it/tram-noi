@@ -22,6 +22,7 @@ namespace TramNoi
         private readonly Timer dropRelease = new Timer { Interval = 220 };
         private bool shelfDrag;
         private string shelfStatus;
+        private string selectedShelfPath;
         private CancellationTokenSource fileDownload;
         private bool closeAfterDownload;
         private static readonly HttpClient transferHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(25) };
@@ -130,10 +131,11 @@ namespace TramNoi
                 int count = StoreDrop(e.Data);
                 e.Effect = DragDropEffects.Copy;
                 shelfStatus = count > 0 ? "Đã lưu " + count + " mục vào khay" : "Mục đã có trong khay";
-                SetExpanded(true);
-                KeepPageOpen();
+                var droppedFiles = e.Data.GetData(DataFormats.FileDrop) as string[];
+                selectedShelfPath = droppedFiles == null ? state.Files.LastOrDefault() :
+                    state.Files.FirstOrDefault(path => droppedFiles.Contains(path, StringComparer.OrdinalIgnoreCase));
                 if (signalKind == SignalKind.Shelf) DismissSignal();
-                ShowPage(3);
+                ShowShelfFeature();
             }
             catch (Exception error) when (error is IOException || error is UnauthorizedAccessException ||
                 error is ExternalException || error is ArgumentException)

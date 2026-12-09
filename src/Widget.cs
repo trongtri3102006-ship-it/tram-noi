@@ -81,7 +81,10 @@ namespace TramNoi
         private bool hoverBlocked;
         private long hoveredSince = -1;
         private long leftSince = -1;
-        private bool keepPageOpen;
+        private long keepOpenUntil;
+        private int featurePage = -1;
+        private string featureTitle;
+        private Action buildFeature;
         private IntPtr previousForeground;
         private int lastSecond = -1;
         private bool dataReadable = true;
@@ -190,12 +193,7 @@ namespace TramNoi
         {
             var button = new MotionButton { Bounds = new Rectangle(x, y, w, h), Text = name,
                 Selected = primary, Cursor = Cursors.Hand };
-            if (action != null) button.Click += delegate
-            {
-                var widget = parent.FindForm() as Widget;
-                if (widget != null) widget.KeepPageOpen();
-                action();
-            };
+            if (action != null) button.Click += delegate { action(); };
             parent.Controls.Add(button);
             return button;
         }
@@ -285,7 +283,7 @@ namespace TramNoi
             FinishPageMotion();
             expanded = open;
             hoveredSince = leftSince = -1;
-            keepPageOpen = false;
+            keepOpenUntil = 0;
             Cursor = open ? Cursors.Default : Cursors.Hand;
             if (open) ShowPage(currentPage);
             else
@@ -349,12 +347,7 @@ namespace TramNoi
         private void OpenFromTray()
         {
             SetExpanded(true);
-            KeepPageOpen();
-        }
-
-        private void KeepPageOpen()
-        {
-            if (expanded) keepPageOpen = true;
+            keepOpenUntil = interactionTime.ElapsedMilliseconds + 2300;
         }
 
         private void TrackInteraction()
@@ -410,7 +403,7 @@ namespace TramNoi
         {
             if (active == browserForeground) return;
             browserForeground = active;
-            if (active && expanded && !keepPageOpen) Collapse();
+            if (active && expanded) Collapse();
             else if (!expanded) ApplyPosition(true);
         }
 
@@ -432,7 +425,6 @@ namespace TramNoi
             if (!inside) hoverBlocked = false;
             if (expanded)
             {
-                if (keepPageOpen) return;
                 if (state.AutoCollapse == false && !Tucked && !(MusicPage && lyricMode)) return;
                 if (foreignSwitch)
                 {
@@ -440,8 +432,12 @@ namespace TramNoi
                     else SetExpanded(false);
                     return;
                 }
-                if (inside) leftSince = -1;
-                else if (!geometry.IsRunning)
+                if (inside)
+                {
+                    leftSince = -1;
+                    keepOpenUntil = 0;
+                }
+                else if (!geometry.IsRunning && now >= keepOpenUntil)
                 {
                     if (leftSince < 0) leftSince = now;
                     if (now - leftSince >= 550) SetExpanded(false);
@@ -455,11 +451,43 @@ namespace TramNoi
             else hoveredSince = -1;
         }
 
+        private void ShowFeature(int index, string title, Action build)
+        {
+            featurePage = index;
+            featureTitle = title;
+            buildFeature = build;
+            if (expanded) ShowPage(index);
+            else
+            {
+                bool changedLayout = lyricMode && MusicPage && index != 1;
+                currentPage = index;
+                if (changedLayout) ConfigureLayout();
+                SetExpanded(true);
+            }
+        }
+
+        private void ResetFeature()
+        {
+            featurePage = -1;
+            featureTitle = null;
+            buildFeature = null;
+            shelfStatus = null;
+        }
+
+        private void FeatureBackButton()
+        {
+            ButtonAt(page, "Quay lại", 13, 4, 75, 25, delegate
+            {
+                ResetFeature();
+                ShowPage(currentPage);
+            }).AccessibleName = "Về " + TabNames[currentPage];
+        }
+
         private void ShowPage(int index)
         {
             FinishPageMotion();
             int previous = currentPage;
-            if (previous == 3 && index != 3) shelfStatus = null;
+            if (featurePage >= 0 && featurePage != index) ResetFeature();
             currentPage = index;
             bool changedView = lyricMode && (previous == 1) != MusicPage;
             if (changedView) ConfigureLayout();
@@ -468,7 +496,8 @@ namespace TramNoi
             while (page.Controls.Count > 0) page.Controls[0].Dispose();
             try
             {
-                switch (index)
+                if (buildFeature != null) buildFeature();
+                else switch (index)
                 {
                     case 0: BuildOverview(); break;
                     case 1: BuildMedia(); break;
@@ -485,6 +514,7 @@ namespace TramNoi
                 else StartPageMotion(delta <= TabNames.Length / 2 ? 14 : -14);
             }
             UpdatePageArrows();
+            if (expanded) Invalidate(new Rectangle(0, 0, Width, viewport.Top));
         }
 
         private void StartPageMotion(int distance)
@@ -652,11 +682,7 @@ namespace TramNoi
                 if (selected < 0) selected = Array.FindIndex(screens, screen => screen.Primary);
                 selector.SelectedIndex = Math.Max(0, selected);
                 page.Controls.Add(selector);
-                selector.SelectionChangeCommitted += delegate
-                {
-                    KeepPageOpen();
-                    SnapTo(screens[selector.SelectedIndex], state.Position);
-                };
+                selector.SelectionChangeCommitted += delegate { SnapTo(screens[selector.SelectedIndex], state.Position); };
                 positionTop += 21;
             }
 
@@ -698,6 +724,7 @@ namespace TramNoi
         {
             if (quickMenu != null) quickMenu.Dispose();
             quickMenu = BuildQuickMenu();
+            quickMenu.Closed += delegate { keepOpenUntil = interactionTime.ElapsedMilliseconds + 850; };
             quickMenu.Show(more, new Point(more.Width, more.Height), ToolStripDropDownDirection.BelowLeft);
         }
 
@@ -948,7 +975,7 @@ namespace TramNoi
             }
             if (ShowPanel)
             {
-                string heading = MusicPage ? DateTime.Now.ToString("ddd, dd/MM", vi) : TabNames[currentPage];
+                string heading = featureTitle ?? (MusicPage ? DateTime.Now.ToString("ddd, dd/MM", vi) : TabNames[currentPage]);
                 TextRenderer.DrawText(e.Graphics, heading, MusicPage ? statusFont : headerFont,
                     new Rectangle(18, 7, 123, 27), TextColor,
                     TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
@@ -1056,11 +1083,7 @@ namespace TramNoi
         protected override void OnMouseClick(MouseEventArgs e)
         {
             base.OnMouseClick(e);
-            if (e.Button == MouseButtons.Left)
-            {
-                SetExpanded(true);
-                KeepPageOpen();
-            }
+            if (!expanded && e.Button == MouseButtons.Left) SetExpanded(true);
         }
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)

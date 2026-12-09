@@ -169,12 +169,8 @@ namespace TramNoi
                     Call(form, "FollowInteraction", false, false, false, 1300L);
                     Call(form, "FollowInteraction", false, false, false, 1880L);
                     Wait();
-                    Check(Field<bool>(form, "expanded") && Field<int>(form, "currentPage") == 1,
-                        "arrow navigation pins the selected page after the pointer leaves");
-                    Call(form, "Collapse");
-                    Wait();
                     Check(!Field<bool>(form, "expanded") && GetWindowRgnBox(form.Handle, out visible) != 0 &&
-                        visible.Bottom - visible.Top == 10, "explicit collapse restores the browser edge grip");
+                        visible.Bottom - visible.Top == 10, "leaving the widget after navigation restores the browser edge grip");
                     Call(form, "UpdateBrowserState", false);
                     Wait();
                     Check(GetWindowRgnBox(form.Handle, out visible) != 0 && visible.Bottom - visible.Top == 42,
@@ -228,16 +224,9 @@ namespace TramNoi
                     }
                     Call(form, "UpdateBrowserState", true);
                     Wait();
-                    Check(Field<bool>(form, "expanded"), "switching to a browser leaves a pinned page open");
-                    Call(form, "UpdateBrowserState", false);
-                    Call(form, "Collapse");
-                    Wait();
-                    Hover(form, 3800);
-                    Call(form, "UpdateBrowserState", true);
-                    Wait();
                     Check(!Field<bool>(form, "expanded") && GetWindowRgnBox(form.Handle, out visible) != 0 &&
                         visible.Right - visible.Left == 10 && form.Region.IsVisible(form.Width - 5, 40),
-                        "activating a browser still closes a hover-only player into the right-side hit strip");
+                        "activating a browser closes the player into the right-side hit strip");
                     Call(form, "UpdateBrowserState", false);
                     Wait();
                     Check(GetWindowRgnBox(form.Handle, out visible) != 0 &&
@@ -249,8 +238,24 @@ namespace TramNoi
                     Find(page, "+250 ml").PerformClick();
                     Check(store.Read().Water.Values.Single() == 250, "other utilities remain available and save data");
                     Call(form, "FollowInteraction", false, false, true, 4300L);
-                    Check(Field<bool>(form, "expanded") && Field<int>(form, "currentPage") == 0,
-                        "using a feature keeps that page open even after focus changes");
+                    Wait();
+                    Check(!Field<bool>(form, "expanded") && Field<string>(form, "featureTitle") == "Nước uống",
+                        "switching focus collapses the widget while remembering the active feature");
+                    Hover(form, 4500);
+                    Find(page, "Quay lại").PerformClick();
+                    Find(page, "Hẹn giờ").PerformClick();
+                    Find(page, "Bắt đầu").PerformClick();
+                    Call(form, "FollowInteraction", false, false, false, 4800L);
+                    Call(form, "FollowInteraction", false, false, false, 5400L);
+                    Wait();
+                    Check(!Field<bool>(form, "expanded") && Field<System.Diagnostics.Stopwatch>(form, "countdown").IsRunning,
+                        "a running timer survives automatic collapse");
+                    Hover(form, 5600);
+                    Check(Field<string>(form, "featureTitle") == "Hẹn giờ" &&
+                        page.Controls.OfType<NumericUpDown>().Any() && Find(page, "Tạm dừng").Visible,
+                        "hovering again opens the active timer controls");
+                    Shot(form, "timer-active");
+                    Find(page, "Đặt lại").PerformClick();
                     Call(form, "Collapse");
                     Wait();
                     string dropped = Path.Combine(data, "Example drop.txt");
@@ -259,11 +264,23 @@ namespace TramNoi
                     var drop = new DragEventArgs(transfer, 0, 0, 0, DragDropEffects.Copy, DragDropEffects.Copy);
                     Call(form, "OnDragDrop", drop);
                     Wait();
-                    Call(form, "FollowInteraction", false, false, true, 5000L);
                     Check(drop.Effect == DragDropEffects.Copy && store.Read().Files.Contains(dropped) &&
                         Field<bool>(form, "expanded") && Field<int>(form, "currentPage") == 3 &&
-                        page.Controls.OfType<Label>().Any(label => label.Text == "Đã lưu 1 mục vào khay"),
-                        "dropping a file opens and keeps the Tools shelf page with confirmation");
+                        Field<string>(form, "featureTitle") == "Khay tệp" &&
+                        (string)page.Controls.OfType<ListBox>().Single().SelectedItem == dropped,
+                        "dropping a file opens the actual shelf and selects the stored file");
+                    var shelf = page.Controls.OfType<ListBox>().Single();
+                    Check(shelf.GetItemText(shelf.SelectedItem) == Path.GetFileName(dropped),
+                        "compact shelf displays the filename rather than a truncated full path");
+                    Call(form, "FollowInteraction", false, false, false, 5900L);
+                    Call(form, "FollowInteraction", false, false, false, 6500L);
+                    Wait();
+                    Check(!Field<bool>(form, "expanded"), "the shelf automatically collapses after a drop");
+                    Hover(form, 6700);
+                    Check(Field<string>(form, "featureTitle") == "Khay tệp" &&
+                        (string)page.Controls.OfType<ListBox>().Single().SelectedItem == dropped,
+                        "hovering again keeps the file shelf active");
+                    Shot(form, "shelf-active");
                     using (var detail = new Form { Opacity = 0, Size = new Size(500, 330) })
                     {
                         var body = new Panel { Size = new Size(454, 283) };

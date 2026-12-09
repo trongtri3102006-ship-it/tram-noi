@@ -68,7 +68,6 @@ namespace TramNoi
             progress.MouseDown += delegate(object sender, MouseEventArgs e)
             {
                 if (e.Button != MouseButtons.Left || media.Total <= TimeSpan.Zero) return;
-                KeepPageOpen();
                 previewTrack = media.Key;
                 previewPosition = meterPosition(e.X);
                 progress.Capture = true;
@@ -91,7 +90,6 @@ namespace TramNoi
             progress.KeyDown += delegate(object sender, KeyEventArgs e)
             {
                 if (e.KeyCode != Keys.Left && e.KeyCode != Keys.Right) return;
-                KeepPageOpen();
                 SeekPlayback(media.Key, DisplayPosition() + TimeSpan.FromSeconds(e.KeyCode == Keys.Left ? -5 : 5));
                 e.Handled = true;
             };

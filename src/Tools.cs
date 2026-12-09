@@ -23,17 +23,16 @@ namespace TramNoi
         private void BuildTools()
         {
             int column = (page.Width - 38) / 3;
-            ButtonAt(page, "Khay tệp", 13, 7, column, 32, ShowShelf, true);
-            ButtonAt(page, "Đọc chữ", 19 + column, 7, column, 32, ShowOcr).AccessibleName = "Đọc chữ từ ảnh (OCR)";
-            ButtonAt(page, "Thời tiết", 25 + column * 2, 7, column, 32, ShowWeather);
-            ButtonAt(page, "Tải tệp", 13, 45, column, 32, AskDownload);
-            ButtonAt(page, "Âm / sáng", 19 + column, 45, column, 32, ShowHardwareControls).AccessibleName = "Âm lượng và độ sáng";
-            ButtonAt(page, "Camera", 25 + column * 2, 45, column, 32, ShowCameraMirror);
-            if (shelfStatus != null)
-            {
-                LabelAt(page, shelfStatus, 13, 83, page.Width - 26, 23, 9F, Accent);
-                return;
-            }
+            ButtonAt(page, "Khay tệp", 13, 7, column, 32, ShowShelfFeature, true);
+            ButtonAt(page, "Đọc chữ", 19 + column, 7, column, 32,
+                delegate { OpenTool("Đọc chữ từ ảnh", ShowOcr); });
+            ButtonAt(page, "Thời tiết", 25 + column * 2, 7, column, 32,
+                delegate { OpenTool("Thời tiết", ShowWeather); });
+            ButtonAt(page, "Tải tệp", 13, 45, column, 32, delegate { OpenTool("Tải tệp", AskDownload); });
+            ButtonAt(page, "Âm / sáng", 19 + column, 45, column, 32,
+                delegate { OpenTool("Âm lượng / sáng", ShowHardwareControls); }).AccessibleName = "Âm lượng và độ sáng";
+            ButtonAt(page, "Camera", 25 + column * 2, 45, column, 32,
+                delegate { OpenTool("Camera", ShowCameraMirror); });
             var zone = LabelAt(page, "", 13, 83, page.Width - 26, 23, 8F, Muted);
             WhilePageVisible(zone, delegate
             {
@@ -41,6 +40,62 @@ namespace TramNoi
                 zone.Text = "UTC " + utc.ToString("HH:mm") + "   ·   Hà Nội " + utc.AddHours(7).ToString("HH:mm") +
                     "   ·   Tokyo " + utc.AddHours(9).ToString("HH:mm");
             }, 1000);
+        }
+
+        private void OpenTool(string title, Action open)
+        {
+            ShowFeature(3, title, delegate
+            {
+                FeatureBackButton();
+                ButtonAt(page, "Mở " + title.ToLower(vi), 13, 43, page.Width - 26, 37, open, true);
+            });
+            open();
+        }
+
+        private void ShowShelfFeature()
+        {
+            ShowFeature(3, "Khay tệp", BuildShelfFeature);
+        }
+
+        private void BuildShelfFeature()
+        {
+            FeatureBackButton();
+            LabelAt(page, shelfStatus ?? state.Files.Count + " mục trong khay", 96, 4, page.Width - 109, 25, 8F, Muted);
+            var list = ListAt(page, 13, 33, page.Width - 26, 44);
+            list.AccessibleName = "Các lối tắt tệp";
+            list.FormattingEnabled = true;
+            list.Format += delegate(object sender, ListControlConvertEventArgs e)
+            {
+                var path = (string)e.ListItem;
+                var name = Path.GetFileName(path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+                e.Value = string.IsNullOrEmpty(name) ? path : name;
+            };
+            list.Items.AddRange(state.Files.AsEnumerable().Reverse().Cast<object>().ToArray());
+            list.SelectedItem = selectedShelfPath;
+            if (list.SelectedIndex < 0 && list.Items.Count > 0) list.SelectedIndex = 0;
+            var open = ButtonAt(page, "Mở tệp", 13, 81, 86, 27,
+                delegate { OpenShelfItem(this, list.SelectedItem as string); }, true);
+            open.Enabled = list.SelectedItem != null;
+            list.SelectedIndexChanged += delegate
+            {
+                selectedShelfPath = list.SelectedItem as string;
+                open.Enabled = selectedShelfPath != null;
+            };
+            list.DoubleClick += delegate { OpenShelfItem(this, list.SelectedItem as string); };
+            ButtonAt(page, "Quản lý khay", 106, 81, 105, 27, ShowShelf);
+        }
+
+        private void OpenShelfItem(IWin32Window owner, string path)
+        {
+            if (path == null) return;
+            try
+            {
+                if (!File.Exists(path) && !Directory.Exists(path))
+                    MessageBox.Show(owner, "Tệp hoặc thư mục có thể đã được di chuyển.", Text);
+                else Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+            }
+            catch (System.ComponentModel.Win32Exception)
+            { MessageBox.Show(owner, "Windows không mở được lối tắt này.", Text); }
         }
 
         private void ShowShelf()
@@ -98,19 +153,7 @@ namespace TramNoi
                     if (File.Exists(item) || Directory.Exists(item))
                         list.DoDragDrop(new DataObject(DataFormats.FileDrop, new[] { item }), DragDropEffects.Copy);
                 };
-                Action open = delegate
-                {
-                    var path = list.SelectedItem as string;
-                    if (path == null) return;
-                    try
-                    {
-                        if (!File.Exists(path) && !Directory.Exists(path))
-                            MessageBox.Show(dialog, "Tệp hoặc thư mục có thể đã được di chuyển.", Text);
-                        else Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
-                    }
-                    catch (System.ComponentModel.Win32Exception)
-                    { MessageBox.Show(dialog, "Windows không mở được lối tắt này.", Text); }
-                };
+                Action open = delegate { OpenShelfItem(dialog, list.SelectedItem as string); };
                 ButtonAt(dialog, "Thêm tệp…", 15, 242, 95, 35, delegate
                 {
                     using (var picker = new OpenFileDialog { Multiselect = true })
