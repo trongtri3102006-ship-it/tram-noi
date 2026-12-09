@@ -48,6 +48,7 @@ namespace TramNoi
         private bool animateMedia;
         private long mediaObservedAt;
         private bool lyricMode;
+        private bool lyricsPinned;
         private string lyricDisplayTrack;
         private string lyricTrackKey;
         private string lookupTrack;
@@ -68,6 +69,7 @@ namespace TramNoi
 
         private bool AutoLyrics { get { return state.AutoLyrics != false; } }
         private bool LyricStrip { get { return lyricMode; } }
+        private bool KeepLyricsExpanded { get { return MusicPage && lyricMode && lyricsPinned; } }
 
         private void StartMediaWatch()
         {
@@ -175,7 +177,7 @@ namespace TramNoi
             bool closedLyrics = false;
             if (lyricMode && next.Key != null)
             {
-                if (lyricDisplayTrack == null) lyricDisplayTrack = next.Key;
+                if (lyricDisplayTrack == null || lyricsPinned) lyricDisplayTrack = next.Key;
                 else if (lyricDisplayTrack != next.Key)
                 {
                     lyricMode = false;
@@ -292,6 +294,7 @@ namespace TramNoi
         private void ToggleLyrics()
         {
             lyricMode = !lyricMode;
+            if (!lyricMode) lyricsPinned = false;
             lyricDisplayTrack = lyricMode ? media.Key : null;
             if (lyricMode)
             {
@@ -300,6 +303,13 @@ namespace TramNoi
             }
             UpdateLyricDisplay();
             ResizeMusic();
+        }
+
+        private void ToggleLyricsPin()
+        {
+            if (!expanded || !MusicPage || !lyricMode) return;
+            lyricsPinned = !lyricsPinned;
+            leftSince = -1;
         }
 
         private void SetAutoLyrics(bool enabled)

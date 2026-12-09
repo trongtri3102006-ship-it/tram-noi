@@ -271,6 +271,7 @@ namespace TramNoi
         private void SetExpanded(bool open)
         {
             if (expanded == open) return;
+            if (!open && !fullscreenHidden) lyricsPinned = false;
             ClearClosingFrame();
             if (!open && viewport.Visible && Motion.Enabled)
                 closingFrame = CapturePanel(viewport);
@@ -328,6 +329,7 @@ namespace TramNoi
 
         private void Collapse()
         {
+            lyricsPinned = false;
             hoverBlocked = true;
             SetExpanded(false);
         }
@@ -398,7 +400,7 @@ namespace TramNoi
         {
             if (active == browserForeground) return;
             browserForeground = active;
-            if (active && expanded) Collapse();
+            if (active && expanded && !KeepLyricsExpanded) Collapse();
             else if (!expanded) ApplyPosition(true);
         }
 
@@ -420,6 +422,7 @@ namespace TramNoi
             if (!inside) hoverBlocked = false;
             if (expanded)
             {
+                if (KeepLyricsExpanded) return;
                 if (state.AutoCollapse == false && !Tucked && !(MusicPage && lyricMode)) return;
                 if (foreignSwitch)
                 {
@@ -481,6 +484,7 @@ namespace TramNoi
         private void ShowPage(int index)
         {
             FinishPageMotion();
+            if (index != 1) lyricsPinned = false;
             int previous = currentPage;
             if (featurePage >= 0 && featurePage != index) ResetFeature();
             currentPage = index;

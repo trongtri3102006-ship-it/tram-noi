@@ -104,6 +104,7 @@ namespace TramNoi
 
         public bool Ghost { get; set; }
         public bool QuoteIcon { get; set; }
+        public bool PinIcon { get; set; }
         public int ChevronDirection { get; set; }
         public int AnchorDiagram { get; set; } = -1;
 
@@ -259,6 +260,7 @@ namespace TramNoi
             }
             if (ChevronDirection != 0) DrawChevron(e.Graphics, box, letters, ChevronDirection);
             else if (QuoteIcon) DrawQuote(e.Graphics, box, letters);
+            else if (PinIcon) DrawPin(e.Graphics, box, letters);
             else TextRenderer.DrawText(e.Graphics, Text, Font, text, letters, alignment |
                     TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter |
                     TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
@@ -283,6 +285,22 @@ namespace TramNoi
                 else
                     graphics.FillRectangle(brush, AnchorDiagram == 0 ? preview.Left + 3 : preview.Right - 9,
                         preview.Top + 12, 6, 4);
+            }
+        }
+
+        private static void DrawPin(Graphics graphics, Rectangle box, Color color)
+        {
+            int x = box.Left + box.Width / 2;
+            int y = box.Top + box.Height / 2;
+            using (var pen = new Pen(color, 1.4f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
+            {
+                graphics.DrawLines(pen, new[]
+                {
+                    new Point(x - 4, y - 6), new Point(x + 4, y - 6), new Point(x + 3, y - 2),
+                    new Point(x + 5, y + 1), new Point(x - 5, y + 1), new Point(x - 3, y - 2),
+                    new Point(x - 4, y - 6)
+                });
+                graphics.DrawLine(pen, x, y + 1, x, y + 7);
             }
         }
 

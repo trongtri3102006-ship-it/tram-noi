@@ -213,6 +213,7 @@ namespace TramNoi
             if (full == fullscreenHidden) return;
             fullscreenHidden = full;
             if (full && expanded) SetExpanded(false);
+            else if (!full && KeepLyricsExpanded) SetExpanded(true);
             else ApplyPosition(true);
         }
 

@@ -117,6 +117,23 @@ namespace TramNoi
             long transitionAt = 0;
             if (lyricMode)
             {
+                MotionButton pin = null;
+                var hint = new ToolTip();
+                Action updatePin = delegate
+                {
+                    pin.Selected = lyricsPinned;
+                    pin.AccessibleName = lyricsPinned ? "Bỏ ghim lời bài hát" : "Ghim lời bài hát mở rộng";
+                    hint.SetToolTip(pin, pin.AccessibleName);
+                };
+                pin = ButtonAt(page, "", width - 45, 76, 32, 29, delegate
+                {
+                    ToggleLyricsPin();
+                    updatePin();
+                }, lyricsPinned);
+                pin.PinIcon = pin.Ghost = true;
+                pin.Disposed += delegate { hint.Dispose(); };
+                updatePin();
+
                 int x = Vertical ? 13 : width + 21;
                 int y = Vertical ? 123 : 13;
                 lyricTop = y;
@@ -235,8 +252,8 @@ namespace TramNoi
             lyricOffset = 0;
             lyricTrackKey = lyricsMessage = syncedContent = null;
             lookupTrack = media.Key;
-            lyricMode = false;
-            lyricDisplayTrack = null;
+            lyricMode = lyricsPinned;
+            lyricDisplayTrack = lyricsPinned ? media.Key : null;
             lyricRevision++;
             UpdateLyricDisplay();
             ResizeMusic();

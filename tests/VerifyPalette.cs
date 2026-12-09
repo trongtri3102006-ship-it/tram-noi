@@ -96,6 +96,8 @@ namespace TramNoi
                     Wait();
                     var page = (Panel)typeof(Widget).GetField("page", Hidden).GetValue(form);
                     Check(form.Width == 444, "hover alone opens the usual music panel");
+                    Check(!page.Controls.OfType<MotionButton>().Any(button => button.PinIcon),
+                        "pin only appears when the user opens lyrics");
                     page.Controls.OfType<MotionButton>().Single(button => button.QuoteIcon).PerformClick();
                     Wait();
                     Check(form.Width == 584, "pressing the lyrics icon grows the player even without lyrics");
@@ -129,6 +131,56 @@ namespace TramNoi
                         Check(form.Width == 144 && bottom.B > bottom.G + 16 && bottom.G > bottom.R + 10,
                             "new tracks reset lyric mode and use their own artwork color");
                     }
+
+                    Call(form, "SetExpanded", true);
+                    Wait();
+                    page.Controls.OfType<MotionButton>().Single(button => button.QuoteIcon).PerformClick();
+                    Wait();
+                    var pin = page.Controls.OfType<MotionButton>().Single(button => button.PinIcon);
+                    Check(!pin.Selected && page.Controls.Cast<Control>().Where(control => control != pin)
+                        .All(control => !pin.Bounds.IntersectsWith(control.Bounds)),
+                        "optional lyrics pin fits without overlapping the player controls");
+                    pin.PerformClick();
+                    Call(form, "FollowInteraction", false, false, false, 1000L);
+                    Call(form, "FollowInteraction", false, false, true, 2000L);
+                    Call(form, "UpdateBrowserState", true);
+                    Wait();
+                    Check(pin.Selected && form.Size == new Size(584, 178),
+                        "pinned lyrics retain full size on mouse leave, app switch and browser activation");
+                    Call(form, "AcceptPlayback", Playback("three", true));
+                    Wait();
+                    Check(form.Size == new Size(584, 178) && pin.Selected, "changing tracks keeps the pinned lyrics panel");
+                    typeof(Widget).GetField("fullscreenHidden", Hidden).SetValue(form, true);
+                    Call(form, "SetExpanded", false);
+                    Wait();
+                    Call(form, "CheckFullscreen", IntPtr.Zero, false, 2500L);
+                    Wait();
+                    pin = page.Controls.OfType<MotionButton>().Single(button => button.PinIcon);
+                    Check(form.Size == new Size(584, 178) && pin.Selected,
+                        "the pinned lyrics panel returns at full size after fullscreen");
+                    using (var shot = Shot(form, root, "pinned-lyrics")) { }
+
+                    Call(form, "SnapTo", Screen.PrimaryScreen, 2);
+                    Wait();
+                    pin = page.Controls.OfType<MotionButton>().Single(button => button.PinIcon);
+                    Check(pin.Selected && form.Size == new Size(338, 274) &&
+                        pin.Right <= page.Width, "side-docked lyrics keep their portrait size when pinned");
+                    pin.PerformClick();
+                    Call(form, "FollowInteraction", false, false, false, 3000L);
+                    Call(form, "FollowInteraction", false, false, false, 3600L);
+                    Wait();
+                    Check(!pin.Selected && form.Size != new Size(338, 274),
+                        "unpinning restores automatic collapse");
+
+                    Call(form, "SetExpanded", true);
+                    Wait();
+                    page.Controls.OfType<MotionButton>().Single(button => button.PinIcon).PerformClick();
+                    Call(form, "ShowPage", 0);
+                    Wait();
+                    Call(form, "ShowPage", 1);
+                    Wait();
+                    Check(!page.Controls.OfType<MotionButton>().Single(button => button.PinIcon).Selected,
+                        "switching to another widget page clears the lyrics pin");
                     form.Close();
                 }
                 return 0;
