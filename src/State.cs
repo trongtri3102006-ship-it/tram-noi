@@ -6,6 +6,7 @@ using System.IO;
 using System.Runtime.Serialization;
 using System.Text;
 using System.Windows.Forms;
+using Microsoft.Win32;
 
 namespace TramNoi
 {
@@ -98,6 +99,43 @@ namespace TramNoi
             int middle = workArea.Top + (int)Math.Round(workArea.Height * SideHeight);
             int top = Math.Max(workArea.Top, Math.Min(middle - size.Height / 2, workArea.Bottom - size.Height));
             return new Point(anchor == 0 ? workArea.Left : workArea.Left + width, top);
+        }
+    }
+
+    internal static class WindowsStartup
+    {
+        internal const string Argument = "--startup";
+        private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+        private const string Entry = "TramNoi";
+
+        internal static bool IsRegistered()
+        {
+            using (var key = Registry.CurrentUser.OpenSubKey(RunKey))
+                return key != null && key.GetValue(Entry) is string;
+        }
+
+        internal static string CommandFor(string executable)
+        {
+            string command = "\"" + executable + "\" " + Argument;
+            if (command.Length > 260) throw new IOException("Startup command is too long.");
+            return command;
+        }
+
+        internal static void SetRegistered(bool enabled)
+        {
+            if (!enabled)
+            {
+                using (var key = Registry.CurrentUser.OpenSubKey(RunKey, true))
+                    if (key != null) key.DeleteValue(Entry, false);
+                return;
+            }
+
+            string command = CommandFor(Application.ExecutablePath);
+            using (var key = Registry.CurrentUser.CreateSubKey(RunKey))
+            {
+                if (key == null) throw new IOException("Startup registry key is unavailable.");
+                key.SetValue(Entry, command, RegistryValueKind.String);
+            }
         }
     }
 }

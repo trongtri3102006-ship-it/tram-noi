@@ -35,6 +35,8 @@ namespace TramNoi
                         var top = menu.Items.OfType<ToolStripMenuItem>().ToList();
                         Check(top.Any(i => i.Text == "Vị trí"), "position is a standalone destination");
                         var settings = top.Single(i => i.Text == "Cài đặt");
+                        Check(settings.DropDownItems.OfType<ToolStripMenuItem>().Any(i => i.Text == "Khởi động cùng Windows"),
+                            "startup option is available in Settings");
                         string[] labels = { "Mở tệp nhạc…", "Mở lời bài hát .lrc…", "Tìm lời lại",
                             "Tự tìm lời bài hát", "Bỏ lời bài hát" };
                         Check(labels.All(label => settings.DropDownItems.OfType<ToolStripMenuItem>().Any(i => i.Text == label)) &&
@@ -47,9 +49,17 @@ namespace TramNoi
 
                     Call(form, "ShowPage", 4);
                     using (var menu = (ContextMenuStrip)Call(form, "BuildQuickMenu"))
-                        Check(menu.Items.OfType<ToolStripMenuItem>().Any(i => i.Text == "Nhạc") &&
-                            !menu.Items.OfType<ToolStripMenuItem>().Any(i => i.Text == "Vị trí" || i.Text == "Cài đặt"),
-                            "position navigation omits the current page and music-only settings");
+                    {
+                        var top = menu.Items.OfType<ToolStripMenuItem>().ToArray();
+                        var settings = top.Single(i => i.Text == "Cài đặt");
+                        Check(top.Any(i => i.Text == "Nhạc") && !top.Any(i => i.Text == "Vị trí") &&
+                            settings.DropDownItems.OfType<ToolStripMenuItem>().Single().Text == "Khởi động cùng Windows",
+                            "startup stays accessible outside Music without showing music-only actions");
+                    }
+
+                    const string executable = @"C:\My Apps\Trạm Nổi\TramNoi.exe";
+                    Check(WindowsStartup.CommandFor(executable) == "\"" + executable + "\" --startup",
+                        "Windows startup quotes paths containing spaces and uses quiet launch");
 
                     var field = typeof(Widget).GetField("TabNames", BindingFlags.Static | BindingFlags.NonPublic);
                     Check(((string[])field.GetValue(null))[4] == "Vị trí", "page and side arrows use the updated label");

@@ -9,20 +9,21 @@ using System.Windows.Forms;
 [assembly: System.Reflection.AssemblyTitle("Trạm Nổi")]
 [assembly: System.Reflection.AssemblyDescription("Thanh tiện ích nổi cho Windows")]
 [assembly: System.Reflection.AssemblyProduct("Trạm Nổi")]
-[assembly: System.Reflection.AssemblyVersion("1.9.4.0")]
+[assembly: System.Reflection.AssemblyVersion("1.9.5.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.7.2")]
 namespace TramNoi
 {
     internal static class Program
     {
         [STAThread]
-        private static void Main()
+        private static void Main(string[] args)
         {
             bool firstInstance;
             using (var mutex = new Mutex(true, @"Local\TramNoi.Widget", out firstInstance))
             {
                 if (!firstInstance)
                 {
+                    if (Array.IndexOf(args, WindowsStartup.Argument) >= 0) return;
                     MessageBox.Show("Trạm Nổi đang chạy. Bạn có thể mở lại từ biểu tượng cạnh đồng hồ Windows.",
                         "Trạm Nổi", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return;

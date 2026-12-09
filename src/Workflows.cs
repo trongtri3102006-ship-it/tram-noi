@@ -21,6 +21,7 @@ namespace TramNoi
     {
         private readonly Timer dropRelease = new Timer { Interval = 220 };
         private bool shelfDrag;
+        private string shelfStatus;
         private CancellationTokenSource fileDownload;
         private bool closeAfterDownload;
         private static readonly HttpClient transferHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(25) };
@@ -118,14 +119,28 @@ namespace TramNoi
             base.OnDragDrop(e);
             dropRelease.Stop();
             shelfDrag = false;
+            if (fullscreenHidden || !CanStore(e.Data) || (e.AllowedEffect & DragDropEffects.Copy) == 0)
+            {
+                e.Effect = DragDropEffects.None;
+                if (signalKind == SignalKind.Shelf) DismissSignal();
+                return;
+            }
             try
             {
                 int count = StoreDrop(e.Data);
-                ShowSignal(SignalKind.Shelf, count > 0 ? "Đã lưu " + count + " mục vào khay" : "Mục đã có trong khay", -1);
+                e.Effect = DragDropEffects.Copy;
+                shelfStatus = count > 0 ? "Đã lưu " + count + " mục vào khay" : "Mục đã có trong khay";
+                SetExpanded(true);
+                KeepPageOpen();
+                if (signalKind == SignalKind.Shelf) DismissSignal();
+                ShowPage(3);
             }
             catch (Exception error) when (error is IOException || error is UnauthorizedAccessException ||
                 error is ExternalException || error is ArgumentException)
-            { ShowSignal(SignalKind.Shelf, "Không thể lưu mục này", -1); }
+            {
+                e.Effect = DragDropEffects.None;
+                ShowSignal(SignalKind.Shelf, "Không thể lưu mục này", -1);
+            }
         }
 
         [ComImport, Guid("3A3DCD6C-3EAB-43DC-BCDE-45671CE800C8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]

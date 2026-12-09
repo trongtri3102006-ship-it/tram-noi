@@ -2,7 +2,7 @@
 
 Trạm Nổi là thanh tiện ích nổi cho Windows. Khi thu gọn, viên thuốc hiển thị giờ và mức pin nếu máy có pin. Rê chuột để mở bảng nhạc, lịch, công cụ và vị trí.
 
-**[Tải TramNoi.exe (v1.9.4)](https://tram-noi-windows.le-kiet-base-9417.chatgpt.site/TramNoi.exe)** · [Trang tải](https://tram-noi-windows.le-kiet-base-9417.chatgpt.site/) · [Mã nguồn ZIP](https://tram-noi-windows.le-kiet-base-9417.chatgpt.site/TramNoi-Source.zip)
+**[Tải TramNoi.exe (v1.9.5)](https://tram-noi-windows.le-kiet-base-9417.chatgpt.site/TramNoi.exe)** · [Trang tải](https://tram-noi-windows.le-kiet-base-9417.chatgpt.site/) · [Mã nguồn ZIP](https://tram-noi-windows.le-kiet-base-9417.chatgpt.site/TramNoi-Source.zip)
 
 ![Mục Nhạc trong Trạm Nổi trên Windows](docs/nhac.png)
 
@@ -13,11 +13,17 @@ Trạm Nổi là thanh tiện ích nổi cho Windows. Khi thu gọn, viên thu�
 3. Rê chuột lên viên thuốc để mở. Dùng hai mũi tên bên hông để đổi mục. Trạm Nổi nhớ mục đã chọn trong phiên hiện tại và về **Nhạc** khi khởi động lại.
 4. Mở mục **Vị trí** để chọn màn hình và ghim ở trên giữa, giữa cạnh trái hoặc giữa cạnh phải. Dùng biểu tượng ở khay hệ thống để thoát.
 
-Bản 1.9.4 chưa ký số. Bạn có thể kiểm tra bản tải bằng lệnh `Get-FileHash .\TramNoi.exe -Algorithm SHA256`.
+Bản 1.9.5 chưa ký số. Bạn có thể kiểm tra bản tải bằng lệnh `Get-FileHash .\TramNoi.exe -Algorithm SHA256`.
 
 ```text
-FCCF18CC6EDD804C500112A36ABABCA6E317ADA839A2BF008979BB83E4A23292
+43DF4C347890E2AD5723076496A83997F2A8A3919758937C0FC571416F017D59
 ```
+
+## Mới trong 1.9.5
+
+- Bật **⋯ → Cài đặt → Khởi động cùng Windows** hoặc dùng mục cùng tên trong menu khay hệ thống. Trạm Nổi sẽ mở khi bạn đăng nhập tài khoản Windows này. Tùy chọn mặc định tắt và dùng đường dẫn hiện tại của tệp `TramNoi.exe`.
+- Khi bấm một nút hoặc dùng tính năng, mục đang dùng được giữ mở ngay cả khi con trỏ rời viên thuốc hoặc bạn đổi cửa sổ. Bấm nút thu gọn hoặc nhấn **Esc** khi Trạm Nổi đang nhận bàn phím để thu lại. Nếu chỉ rê chuột xem, chế độ tự thu gọn vẫn hoạt động.
+- Khi kéo và thả tệp lên viên thuốc, Trạm Nổi lưu lối tắt, chuyển sang **Công cụ** và giữ mục đó mở cùng thông báo của **Khay tệp**.
 
 ## Tính năng
 

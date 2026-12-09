@@ -81,7 +81,7 @@ namespace TramNoi
         private bool hoverBlocked;
         private long hoveredSince = -1;
         private long leftSince = -1;
-        private long keepOpenUntil;
+        private bool keepPageOpen;
         private IntPtr previousForeground;
         private int lastSecond = -1;
         private bool dataReadable = true;
@@ -190,7 +190,12 @@ namespace TramNoi
         {
             var button = new MotionButton { Bounds = new Rectangle(x, y, w, h), Text = name,
                 Selected = primary, Cursor = Cursors.Hand };
-            if (action != null) button.Click += delegate { action(); };
+            if (action != null) button.Click += delegate
+            {
+                var widget = parent.FindForm() as Widget;
+                if (widget != null) widget.KeepPageOpen();
+                action();
+            };
             parent.Controls.Add(button);
             return button;
         }
@@ -225,6 +230,9 @@ namespace TramNoi
                 Renderer = new ToolStripProfessionalRenderer(new NeutralMenuColors()) };
             menu.Items.Add("Mở / thu gọn", null, delegate { ToggleExpanded(); });
             menu.Items.Add(TabNames[4], null, delegate { OpenFromTray(); ShowPage(4); });
+            var startup = CreateStartupItem();
+            menu.Items.Add(startup);
+            menu.Opening += delegate { ReadStartupItem(startup); };
             var keepAbove = new ToolStripMenuItem("Luôn nổi") { Checked = state.AlwaysOnTop, CheckOnClick = true };
             keepAbove.CheckedChanged += delegate
             {
@@ -277,7 +285,7 @@ namespace TramNoi
             FinishPageMotion();
             expanded = open;
             hoveredSince = leftSince = -1;
-            keepOpenUntil = 0;
+            keepPageOpen = false;
             Cursor = open ? Cursors.Default : Cursors.Hand;
             if (open) ShowPage(currentPage);
             else
@@ -341,7 +349,12 @@ namespace TramNoi
         private void OpenFromTray()
         {
             SetExpanded(true);
-            keepOpenUntil = interactionTime.ElapsedMilliseconds + 2300;
+            KeepPageOpen();
+        }
+
+        private void KeepPageOpen()
+        {
+            if (expanded) keepPageOpen = true;
         }
 
         private void TrackInteraction()
@@ -397,7 +410,7 @@ namespace TramNoi
         {
             if (active == browserForeground) return;
             browserForeground = active;
-            if (active && expanded) Collapse();
+            if (active && expanded && !keepPageOpen) Collapse();
             else if (!expanded) ApplyPosition(true);
         }
 
@@ -419,6 +432,7 @@ namespace TramNoi
             if (!inside) hoverBlocked = false;
             if (expanded)
             {
+                if (keepPageOpen) return;
                 if (state.AutoCollapse == false && !Tucked && !(MusicPage && lyricMode)) return;
                 if (foreignSwitch)
                 {
@@ -426,12 +440,8 @@ namespace TramNoi
                     else SetExpanded(false);
                     return;
                 }
-                if (inside)
-                {
-                    leftSince = -1;
-                    keepOpenUntil = 0;
-                }
-                else if (!geometry.IsRunning && now >= keepOpenUntil)
+                if (inside) leftSince = -1;
+                else if (!geometry.IsRunning)
                 {
                     if (leftSince < 0) leftSince = now;
                     if (now - leftSince >= 550) SetExpanded(false);
@@ -449,6 +459,7 @@ namespace TramNoi
         {
             FinishPageMotion();
             int previous = currentPage;
+            if (previous == 3 && index != 3) shelfStatus = null;
             currentPage = index;
             bool changedView = lyricMode && (previous == 1) != MusicPage;
             if (changedView) ConfigureLayout();
@@ -641,7 +652,11 @@ namespace TramNoi
                 if (selected < 0) selected = Array.FindIndex(screens, screen => screen.Primary);
                 selector.SelectedIndex = Math.Max(0, selected);
                 page.Controls.Add(selector);
-                selector.SelectionChangeCommitted += delegate { SnapTo(screens[selector.SelectedIndex], state.Position); };
+                selector.SelectionChangeCommitted += delegate
+                {
+                    KeepPageOpen();
+                    SnapTo(screens[selector.SelectedIndex], state.Position);
+                };
                 positionTop += 21;
             }
 
@@ -683,22 +698,58 @@ namespace TramNoi
         {
             if (quickMenu != null) quickMenu.Dispose();
             quickMenu = BuildQuickMenu();
-            quickMenu.Closed += delegate { keepOpenUntil = interactionTime.ElapsedMilliseconds + 850; };
             quickMenu.Show(more, new Point(more.Width, more.Height), ToolStripDropDownDirection.BelowLeft);
+        }
+
+        private static void ReadStartupItem(ToolStripMenuItem item)
+        {
+            try
+            {
+                item.Checked = WindowsStartup.IsRegistered();
+                item.Enabled = true;
+            }
+            catch (Exception error) when (error is System.IO.IOException ||
+                error is UnauthorizedAccessException || error is System.Security.SecurityException)
+            { item.Enabled = false; }
+        }
+
+        private ToolStripMenuItem CreateStartupItem()
+        {
+            var item = new ToolStripMenuItem("Khởi động cùng Windows");
+            ReadStartupItem(item);
+            item.Click += delegate
+            {
+                try
+                {
+                    bool enabled = !WindowsStartup.IsRegistered();
+                    WindowsStartup.SetRegistered(enabled);
+                    item.Checked = enabled;
+                }
+                catch (Exception error) when (error is System.IO.IOException ||
+                    error is UnauthorizedAccessException || error is System.Security.SecurityException)
+                {
+                    MessageBox.Show(this,
+                        "Không đổi được cài đặt khởi động. Hãy kiểm tra quyền của tài khoản Windows và vị trí tệp TramNoi.exe.",
+                        Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+            };
+            return item;
         }
 
         private ContextMenuStrip BuildQuickMenu()
         {
             var menu = new ContextMenuStrip { BackColor = Surface, ForeColor = TextColor,
                 Renderer = new ToolStripProfessionalRenderer(new NeutralMenuColors()) };
+            var settings = new ToolStripMenuItem("Cài đặt");
+            menu.Items.Add(settings);
+            settings.DropDown.BackColor = Surface;
+            settings.DropDown.ForeColor = TextColor;
+            settings.DropDown.Renderer = menu.Renderer;
+            var items = settings.DropDownItems;
+            items.Add(CreateStartupItem());
             if (MusicPage)
             {
-                var settings = new ToolStripMenuItem("Cài đặt");
-                menu.Items.Add(settings);
-                settings.DropDown.BackColor = Surface;
-                settings.DropDown.ForeColor = TextColor;
-                settings.DropDown.Renderer = menu.Renderer;
-                var items = settings.DropDownItems;
+                items.Add(new ToolStripSeparator());
                 items.Add("Mở tệp nhạc…", null, delegate { OpenTrack(); });
                 if (localTrack != null)
                     items.Add("Về nhạc hệ thống", null, delegate { UseSystemMedia(); });
@@ -725,8 +776,8 @@ namespace TramNoi
                         if (lyricOffset != 0) items.Add("Đặt lại mốc lời", null, delegate { ShiftLyrics(-lyricOffset); });
                     }
                 }
-                menu.Items.Add(new ToolStripSeparator());
             }
+            menu.Items.Add(new ToolStripSeparator());
             if (fileDownload != null)
                 menu.Items.Add("Hủy tải tệp", null, delegate { if (fileDownload != null) fileDownload.Cancel(); });
             for (int i = 0; i < TabNames.Length; i++)
@@ -1005,7 +1056,11 @@ namespace TramNoi
         protected override void OnMouseClick(MouseEventArgs e)
         {
             base.OnMouseClick(e);
-            if (!expanded && e.Button == MouseButtons.Left) SetExpanded(true);
+            if (e.Button == MouseButtons.Left)
+            {
+                SetExpanded(true);
+                KeepPageOpen();
+            }
         }
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)

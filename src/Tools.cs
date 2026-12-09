@@ -29,6 +29,11 @@ namespace TramNoi
             ButtonAt(page, "Tải tệp", 13, 45, column, 32, AskDownload);
             ButtonAt(page, "Âm / sáng", 19 + column, 45, column, 32, ShowHardwareControls).AccessibleName = "Âm lượng và độ sáng";
             ButtonAt(page, "Camera", 25 + column * 2, 45, column, 32, ShowCameraMirror);
+            if (shelfStatus != null)
+            {
+                LabelAt(page, shelfStatus, 13, 83, page.Width - 26, 23, 9F, Accent);
+                return;
+            }
             var zone = LabelAt(page, "", 13, 83, page.Width - 26, 23, 8F, Muted);
             WhilePageVisible(zone, delegate
             {

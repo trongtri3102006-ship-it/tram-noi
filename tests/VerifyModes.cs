@@ -169,8 +169,12 @@ namespace TramNoi
                     Call(form, "FollowInteraction", false, false, false, 1300L);
                     Call(form, "FollowInteraction", false, false, false, 1880L);
                     Wait();
+                    Check(Field<bool>(form, "expanded") && Field<int>(form, "currentPage") == 1,
+                        "arrow navigation pins the selected page after the pointer leaves");
+                    Call(form, "Collapse");
+                    Wait();
                     Check(!Field<bool>(form, "expanded") && GetWindowRgnBox(form.Handle, out visible) != 0 &&
-                        visible.Bottom - visible.Top == 10, "leaving music while browser is active tucks it again");
+                        visible.Bottom - visible.Top == 10, "explicit collapse restores the browser edge grip");
                     Call(form, "UpdateBrowserState", false);
                     Wait();
                     Check(GetWindowRgnBox(form.Handle, out visible) != 0 && visible.Bottom - visible.Top == 42,
@@ -224,9 +228,16 @@ namespace TramNoi
                     }
                     Call(form, "UpdateBrowserState", true);
                     Wait();
+                    Check(Field<bool>(form, "expanded"), "switching to a browser leaves a pinned page open");
+                    Call(form, "UpdateBrowserState", false);
+                    Call(form, "Collapse");
+                    Wait();
+                    Hover(form, 3800);
+                    Call(form, "UpdateBrowserState", true);
+                    Wait();
                     Check(!Field<bool>(form, "expanded") && GetWindowRgnBox(form.Handle, out visible) != 0 &&
                         visible.Right - visible.Left == 10 && form.Region.IsVisible(form.Width - 5, 40),
-                        "activating a browser closes an open player into the right-side hit strip");
+                        "activating a browser still closes a hover-only player into the right-side hit strip");
                     Call(form, "UpdateBrowserState", false);
                     Wait();
                     Check(GetWindowRgnBox(form.Handle, out visible) != 0 &&
@@ -237,6 +248,22 @@ namespace TramNoi
                     Wait();
                     Find(page, "+250 ml").PerformClick();
                     Check(store.Read().Water.Values.Single() == 250, "other utilities remain available and save data");
+                    Call(form, "FollowInteraction", false, false, true, 4300L);
+                    Check(Field<bool>(form, "expanded") && Field<int>(form, "currentPage") == 0,
+                        "using a feature keeps that page open even after focus changes");
+                    Call(form, "Collapse");
+                    Wait();
+                    string dropped = Path.Combine(data, "Example drop.txt");
+                    File.WriteAllText(dropped, "fixture");
+                    var transfer = new DataObject(DataFormats.FileDrop, new[] { dropped });
+                    var drop = new DragEventArgs(transfer, 0, 0, 0, DragDropEffects.Copy, DragDropEffects.Copy);
+                    Call(form, "OnDragDrop", drop);
+                    Wait();
+                    Call(form, "FollowInteraction", false, false, true, 5000L);
+                    Check(drop.Effect == DragDropEffects.Copy && store.Read().Files.Contains(dropped) &&
+                        Field<bool>(form, "expanded") && Field<int>(form, "currentPage") == 3 &&
+                        page.Controls.OfType<Label>().Any(label => label.Text == "Đã lưu 1 mục vào khay"),
+                        "dropping a file opens and keeps the Tools shelf page with confirmation");
                     using (var detail = new Form { Opacity = 0, Size = new Size(500, 330) })
                     {
                         var body = new Panel { Size = new Size(454, 283) };
