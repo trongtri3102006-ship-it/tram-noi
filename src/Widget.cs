@@ -775,6 +775,31 @@ namespace TramNoi
             return item;
         }
 
+        private ToolStripMenuItem CreateOpacityMenu()
+        {
+            var menu = new ToolStripMenuItem("Độ trong suốt");
+            menu.DropDown.BackColor = Surface;
+            menu.DropDown.ForeColor = TextColor;
+            menu.DropDown.Renderer = new ToolStripProfessionalRenderer(new NeutralMenuColors());
+            var levels = new int?[] { null, 100, 96, 90, 85 };
+            var names = new[] { "Tự động", "Mờ đục", "Trong nhẹ", "Trong vừa", "Trong nhiều" };
+            for (int i = 0; i < levels.Length; i++)
+            {
+                int? level = levels[i];
+                var item = new ToolStripMenuItem(names[i]) { Checked = state.OpacityPercent == level };
+                item.Click += delegate
+                {
+                    state.OpacityPercent = level;
+                    foreach (ToolStripMenuItem choice in menu.DropDownItems)
+                        choice.Checked = choice == item;
+                    SaveState();
+                    ApplyGlass();
+                };
+                menu.DropDownItems.Add(item);
+            }
+            return menu;
+        }
+
         private ContextMenuStrip BuildQuickMenu()
         {
             var menu = new ContextMenuStrip { BackColor = Surface, ForeColor = TextColor,
@@ -787,6 +812,7 @@ namespace TramNoi
             var items = settings.DropDownItems;
             items.Add(CreateStartupItem());
             items.Add(CreateGlassItem());
+            items.Add(CreateOpacityMenu());
             if (MusicPage)
             {
                 items.Add(new ToolStripSeparator());
@@ -997,6 +1023,8 @@ namespace TramNoi
                 TextRenderer.DrawText(e.Graphics, signalText ?? StatusText(), statusFont,
                     new Rectangle(Width - 200, 7, 119, 27), Muted,
                     TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                if (HasSignal && IsNetworkSignal)
+                    PaintNetworkIcon(e.Graphics, Width - 216, 12);
             }
             else if (openness >= PillOpenness * .85)
             {
@@ -1114,6 +1142,7 @@ namespace TramNoi
             ClearClosingFrame();
             frames.Dispose();
             interaction.Dispose();
+            StopNetworkEvents();
             mediaPoll.Dispose();
             mediaMotion.Dispose();
             signalPoll.Dispose();

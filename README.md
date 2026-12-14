@@ -2,24 +2,29 @@
 
 Trạm Nổi là thanh tiện ích nổi cho Windows. Khi thu gọn, viên thuốc hiển thị giờ và mức pin nếu máy có pin. Rê chuột để mở bảng nhạc, lịch, công cụ và vị trí.
 
-**[Tải TramNoi.exe (v1.9.9)](https://tram-noi-windows.le-kiet-base-9417.chatgpt.site/TramNoi.exe)** · [Trang tải](https://tram-noi-windows.le-kiet-base-9417.chatgpt.site/) · [Mã nguồn ZIP](https://tram-noi-windows.le-kiet-base-9417.chatgpt.site/TramNoi-Source.zip)
+**[Tải TramNoi.exe 1.0](https://github.com/trongtri3102006-ship-it/tram-noi/raw/main/downloads/TramNoi.exe)** · [Mã nguồn trên GitHub](https://github.com/trongtri3102006-ship-it/tram-noi)
 
 ![Mục Nhạc trong Trạm Nổi trên Windows](docs/nhac.png)
 
 ## Tải và sử dụng
 
-1. Tải **TramNoi.exe** từ [trang phát hành](https://tram-noi-windows.le-kiet-base-9417.chatgpt.site/).
+1. Tải **TramNoi.exe** từ liên kết ở đầu trang.
 2. Mở tệp trên Windows 10 (phiên bản 2004 trở lên) hoặc Windows 11 có .NET Framework 4.7.2 trở lên. Ứng dụng chạy từ một tệp và không cần trình cài đặt.
 3. Rê chuột lên viên thuốc để mở. Dùng hai mũi tên bên hông để đổi mục. Trạm Nổi nhớ mục đã chọn trong phiên hiện tại và về **Nhạc** khi khởi động lại.
 4. Mở mục **Vị trí** để chọn màn hình và ghim ở trên giữa, giữa cạnh trái hoặc giữa cạnh phải. Dùng biểu tượng ở khay hệ thống để thoát.
 
-Bản 1.9.9 chưa ký số. Bạn có thể kiểm tra bản tải bằng lệnh `Get-FileHash .\TramNoi.exe -Algorithm SHA256`.
+Bản 1.0 chưa ký số. Bạn có thể kiểm tra bản tải bằng lệnh `Get-FileHash .\TramNoi.exe -Algorithm SHA256`.
 
 ```text
-4DE1C614E098D129B13D4B81A2B60B0280D77069FE602FF8E81F9968D992414D
+97100E370D772B2FE81F225C67DDFCA0636C8F5C16EB274A1BD487F3A759F41D
 ```
 
-## Ghim lời bài hát trong 1.9.9
+## Mới trong 1.0
+
+- Biểu tượng mạng xuất hiện thoáng qua khi Windows báo có hoặc mất kết nối Internet. Khi kết nối lại, các vạch tín hiệu sáng dần.
+- Chỉnh tại **⋯ → Cài đặt → Độ trong suốt**. Chọn **Tự động**, **Mờ đục**, **Trong nhẹ**, **Trong vừa** hoặc **Trong nhiều**. Chế độ tương phản cao của Windows ưu tiên nền mờ đục.
+
+## Ghim lời bài hát
 
 Trong **Nhạc**, mở lời bài hát rồi bấm biểu tượng **ghim** bên phải hàng điều khiển phát nhạc. Viên thuốc giữ kích thước mở rộng khi rời chuột, chuyển cửa sổ hoặc đổi bài. Bấm lại biểu tượng ghim để bật lại tự thu gọn. Lệnh thu gọn và chuyển sang mục khác cũng kết thúc phiên ghim.
 

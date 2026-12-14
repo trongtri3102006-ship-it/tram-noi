@@ -41,9 +41,11 @@ namespace TramNoi
         {
             if (IsDisposed) return;
             glassStyled = state != null && state.Glass == true && !SystemInformation.HighContrast;
-            // A system backdrop can cover the rectangular frame despite the custom window region.
-            // Layer only the widget's own drawing so both the body and hit test keep the same shape.
-            if (Opacity > 0) Opacity = glassStyled ? GlassOpacity : 1;
+            // Layer the existing region so translucency follows its rounded outline.
+            double opacity = glassStyled ? GlassOpacity : 1;
+            if (state != null && state.OpacityPercent.HasValue && !SystemInformation.HighContrast)
+                opacity = state.OpacityPercent.Value / 100.0;
+            if (Opacity > 0 && Opacity != opacity) Opacity = opacity;
             Invalidate(true);
         }
 
@@ -51,7 +53,7 @@ namespace TramNoi
         {
             base.WndProc(ref m);
             // Refresh the material if Windows changes accessibility settings.
-            if (state != null && state.Glass == true &&
+            if (state != null && (state.Glass == true || state.OpacityPercent.HasValue) &&
                 (m.Msg == 0x031A || m.Msg == 0x001A)) ApplyGlass();
         }
 

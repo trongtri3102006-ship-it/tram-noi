@@ -2,7 +2,11 @@ using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
+using Windows.Networking.Connectivity;
+using Timer = System.Windows.Forms.Timer;
 
 namespace TramNoi
 {
@@ -128,7 +132,7 @@ namespace TramNoi
 
     internal sealed partial class Widget
     {
-        private enum SignalKind { Volume, Muted, Charging, Unplugged, LowBattery, Timer, Reminder, Shelf, Transfer, Peripheral, Brightness }
+        private enum SignalKind { Volume, Muted, Charging, Unplugged, LowBattery, Timer, Reminder, Shelf, Transfer, Peripheral, Brightness, NetworkOnline, NetworkOffline }
         private readonly Timer signalPoll = new Timer { Interval = 160 };
         private readonly OutputVolume outputVolume = new OutputVolume();
         private AudioSample previousVolume;
@@ -140,17 +144,30 @@ namespace TramNoi
         private SignalKind signalKind;
         private int signalLevel;
         private long signalStart;
+        private int networkCheckRequested = 1;
+        private bool networkEvents;
+        private bool? previousInternet;
+        private Task<bool?> pendingNetworkCheck;
 
         private bool HasSignal { get { return signalText != null; } }
+        private bool IsNetworkSignal { get { return signalKind == SignalKind.NetworkOnline || signalKind == SignalKind.NetworkOffline; } }
 
         private void StartSignals()
         {
+            try
+            {
+                NetworkInformation.NetworkStatusChanged += NetworkChanged;
+                networkEvents = true;
+            }
+            catch (Exception error) when (IsNetworkQueryError(error)) { }
             signalExpiry.Tick += delegate { DismissSignal(); };
             signalPoll.Tick += delegate
             {
                 long now = interactionTime.ElapsedMilliseconds;
                 ObserveVolume(outputVolume.Read(now));
-                if (HasSignal && signalKind == SignalKind.Charging && now - signalStart < 700) Invalidate(ExposedSurface());
+                if (HasSignal && (signalKind == SignalKind.Charging || IsNetworkSignal) &&
+                    now - signalStart < 820 && Motion.Enabled) Invalidate(ExposedSurface());
+                CheckNetwork();
                 if (now < nextPowerCheck) return;
                 nextPowerCheck = now + 650;
                 PollHardware(now);
@@ -159,6 +176,53 @@ namespace TramNoi
                 ObservePower(power.PowerLineStatus, power.BatteryChargeStatus, power.BatteryLifePercent);
             };
             signalPoll.Start();
+        }
+
+        private static bool IsNetworkQueryError(Exception error)
+        {
+            return error is COMException || error is UnauthorizedAccessException || error is TypeLoadException;
+        }
+
+        private void NetworkChanged(object sender)
+        {
+            Interlocked.Exchange(ref networkCheckRequested, 1);
+        }
+
+        private static bool? ReadInternetStatus()
+        {
+            try
+            {
+                var profile = NetworkInformation.GetInternetConnectionProfile();
+                return profile != null && profile.GetNetworkConnectivityLevel() == NetworkConnectivityLevel.InternetAccess;
+            }
+            catch (Exception error) when (IsNetworkQueryError(error)) { return null; }
+        }
+
+        private void CheckNetwork()
+        {
+            if (pendingNetworkCheck != null)
+            {
+                if (!pendingNetworkCheck.IsCompleted) return;
+                ObserveNetwork(pendingNetworkCheck.GetAwaiter().GetResult());
+                pendingNetworkCheck = null;
+            }
+            if (Interlocked.Exchange(ref networkCheckRequested, 0) != 0)
+                pendingNetworkCheck = Task.Run((Func<bool?>)ReadInternetStatus);
+        }
+
+        private void StopNetworkEvents()
+        {
+            if (networkEvents) NetworkInformation.NetworkStatusChanged -= NetworkChanged;
+        }
+
+        private void ObserveNetwork(bool? online)
+        {
+            if (!online.HasValue) return;
+            bool? previous = previousInternet;
+            previousInternet = online;
+            if (!previous.HasValue || previous == online) return;
+            ShowSignal(online.Value ? SignalKind.NetworkOnline : SignalKind.NetworkOffline,
+                online.Value ? "Đã kết nối mạng" : "Mất kết nối mạng", -1);
         }
 
         private void ObserveVolume(AudioSample current)
@@ -233,7 +297,8 @@ namespace TramNoi
             int y = middle - 8;
             using (var pen = new Pen(TextColor, 1.25f) { LineJoin = LineJoin.Round, EndCap = LineCap.Round })
             {
-                if (signalKind == SignalKind.Volume || signalKind == SignalKind.Muted)
+                if (IsNetworkSignal) PaintNetworkIcon(graphics, x, y);
+                else if (signalKind == SignalKind.Volume || signalKind == SignalKind.Muted)
                 {
                     graphics.DrawPolygon(pen, new[] { new Point(x, y + 5), new Point(x + 4, y + 5),
                         new Point(x + 8, y + 2), new Point(x + 8, y + 14), new Point(x + 4, y + 11), new Point(x, y + 11) });
@@ -278,6 +343,28 @@ namespace TramNoi
             int length = track.Width * signalLevel / 100;
             if (length > 0)
                 using (var bright = new SolidBrush(TextColor)) graphics.FillRectangle(bright, track.Left, track.Top, length, track.Height);
+        }
+
+        private void PaintNetworkIcon(Graphics graphics, int x, int y)
+        {
+            bool online = signalKind == SignalKind.NetworkOnline;
+            bool pulse = online && Motion.Enabled && interactionTime.ElapsedMilliseconds - signalStart < 650;
+            var connected = SystemInformation.HighContrast ? TextColor : Color.FromArgb(127, 226, 184);
+            var disconnected = SystemInformation.HighContrast ? TextColor : Color.FromArgb(255, 172, 152);
+            using (var pen = new Pen(online ? connected : disconnected, 1.5f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+            using (var dot = new SolidBrush(pen.Color))
+            {
+                graphics.FillEllipse(dot, x + 8, y + 13, 2.5f, 2.5f);
+                long elapsed = interactionTime.ElapsedMilliseconds - signalStart;
+                for (int band = 1; band <= 3; band++)
+                {
+                    int radius = band * 4 + 1;
+                    if (pulse && elapsed < band * 130) pen.Color = Color.FromArgb(84, connected);
+                    else pen.Color = online ? connected : disconnected;
+                    graphics.DrawArc(pen, x + 9 - radius, y + 14 - radius, radius * 2, radius * 2, 228, 84);
+                }
+                if (!online) graphics.DrawLine(pen, x + 3, y + 1, x + 15, y + 15);
+            }
         }
     }
 }

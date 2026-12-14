@@ -101,6 +101,23 @@ namespace TramNoi
                     Wait();
                     Check(!form.Region.IsVisible(form.Width / 2, 25), "dismissing volume restores the browser grip");
 
+                    Call(form, "ObserveNetwork", false);
+                    Check(form.AccessibleDescription != "Mất kết nối mạng", "startup establishes the network baseline silently");
+                    Call(form, "ObserveNetwork", true);
+                    Wait();
+                    Check(form.Width == 200 && form.AccessibleDescription == "Đã kết nối mạng",
+                        "Internet reconnect displays a temporary status capsule");
+                    Shot(form, "network-online");
+                    Call(form, "DismissSignal");
+                    Call(form, "ObserveNetwork", true);
+                    Check(form.AccessibleDescription != "Đã kết nối mạng", "duplicate network events do not repeat the notification");
+                    Call(form, "ObserveNetwork", false);
+                    Wait();
+                    Check(form.Width == 200 && form.AccessibleDescription == "Mất kết nối mạng",
+                        "Internet loss displays a distinct status capsule");
+                    Shot(form, "network-offline");
+                    Call(form, "DismissSignal");
+
                     Call(form, "ObservePower", PowerLineStatus.Offline, BatteryChargeStatus.High, .61F);
                     Call(form, "ObservePower", PowerLineStatus.Online, BatteryChargeStatus.Charging, .62F);
                     Wait();

@@ -44,6 +44,15 @@ namespace TramNoi
                         glass.PerformClick();
                         Check(!glass.Checked && new SettingsFile(path).Read().Glass == false,
                             "glass can be disabled from Settings");
+                        var opacity = settings.DropDownItems.OfType<ToolStripMenuItem>().Single(i => i.Text == "Độ trong suốt");
+                        var levels = opacity.DropDownItems.OfType<ToolStripMenuItem>().ToArray();
+                        levels.Single(i => i.Text == "Trong vừa").PerformClick();
+                        double expected = SystemInformation.HighContrast ? 1 : .90;
+                        Check(Math.Abs(form.Opacity - expected) < .005 && new SettingsFile(path).Read().OpacityPercent == 90 &&
+                            levels.Count(i => i.Checked) == 1, "transparency applies immediately and saves independently of glass");
+                        levels.Single(i => i.Text == "Tự động").PerformClick();
+                        Check(form.Opacity == 1 && new SettingsFile(path).Read().OpacityPercent == null,
+                            "automatic transparency restores the original opacity");
                         string[] labels = { "Mở tệp nhạc…", "Mở lời bài hát .lrc…", "Tìm lời lại",
                             "Tự tìm lời bài hát", "Bỏ lời bài hát" };
                         Check(labels.All(label => settings.DropDownItems.OfType<ToolStripMenuItem>().Any(i => i.Text == label)) &&
@@ -61,8 +70,8 @@ namespace TramNoi
                         var settings = top.Single(i => i.Text == "Cài đặt");
                         var items = settings.DropDownItems.OfType<ToolStripMenuItem>().Select(i => i.Text);
                         Check(top.Any(i => i.Text == "Nhạc") && !top.Any(i => i.Text == "Vị trí") &&
-                            items.SequenceEqual(new[] { "Khởi động cùng Windows", "Kính mờ" }),
-                            "startup and glass stay accessible outside Music without showing music-only actions");
+                            items.SequenceEqual(new[] { "Khởi động cùng Windows", "Kính mờ", "Độ trong suốt" }),
+                            "general settings stay accessible outside Music without showing music-only actions");
                     }
 
                     const string executable = @"C:\My Apps\Trạm Nổi\TramNoi.exe";

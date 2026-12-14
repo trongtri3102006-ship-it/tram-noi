@@ -33,6 +33,7 @@ namespace TramNoi
         [DataMember] public bool ManualDock;
         [DataMember] public bool? AutoLyrics;
         [DataMember] public bool? Glass;
+        [DataMember(EmitDefaultValue = false)] public int? OpacityPercent;
         [DataMember] public bool? Spectrum;
         [DataMember] public bool? BrowserTransfers;
         [DataMember] public List<TaskItem> Tasks = new List<TaskItem>();
@@ -66,6 +67,8 @@ namespace TramNoi
                 state.Files = state.Files ?? new List<string>();
                 state.Water = state.Water ?? new Dictionary<string, int>();
                 if (state.WaterGoal < 250) state.WaterGoal = 2000;
+                if (state.OpacityPercent.HasValue)
+                    state.OpacityPercent = Math.Max(85, Math.Min(100, state.OpacityPercent.Value));
                 state.Position = Placement.Normalize(state.Position);
                 return state;
             }
