@@ -234,6 +234,7 @@ namespace TramNoi
             albumAccent = Color.FromArgb(Motion.Between(trackAccent.R, 255, .65),
                 Motion.Between(trackAccent.G, 255, .65), Motion.Between(trackAccent.B, 255, .65));
             if (mediaArt != null && !mediaArt.IsDisposed) mediaArt.Invalidate();
+            if (glassBackground != null) glassBackground.Invalidate();
             Invalidate(true);
         }
     }

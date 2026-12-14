@@ -25,6 +25,8 @@ namespace TramNoi
         private static extern int sqlite3_close(IntPtr database);
         [DllImport("user32.dll")]
         private static extern int GetWindowRgn(IntPtr window, IntPtr region);
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetWindow(IntPtr window, uint command);
         [DllImport("gdi32.dll")]
         private static extern IntPtr CreateRectRgn(int left, int top, int right, int bottom);
         [DllImport("gdi32.dll")]
@@ -165,12 +167,16 @@ namespace TramNoi
                     {
                         Call(form, "SetExpanded", true);
                         Wait();
-                        form.Opacity = .99;
+                        form.Opacity = 1;
                         Call(form, "ApplyGlass");
-                        Check(form.Opacity > .94 && form.Opacity < .98,
-                            "glass uses light opacity on the shaped window");
-                        CheckGlassCorners(form, "expanded");
+                        var background = (Form)Read(form, "glassBackground");
+                        Check(form.Opacity == 1 && background != null && background.Visible &&
+                            Math.Abs(background.Opacity - .96) < .005 && background.Bounds == form.Bounds &&
+                            GetWindow(form.Handle, 2) == background.Handle,
+                            "glass adds a shaped translucent background behind fully opaque content");
                         form.Opacity = 0;
+                        Call(form, "ApplyGlass");
+                        CheckGlassCorners(form, "expanded");
                         using (var image = new Bitmap(form.Width, form.Height))
                         using (var graphics = Graphics.FromImage(image))
                         {
@@ -197,7 +203,7 @@ namespace TramNoi
                         Wait();
                     }
                     settings.Glass = false;
-                    form.Opacity = .99;
+                    form.Opacity = 1;
                     Call(form, "ApplyGlass");
                     Check(!form.GlassStyled && form.Opacity == 1, "switching off glass restores the opaque regular surface");
                     form.Opacity = 0;

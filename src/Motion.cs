@@ -228,7 +228,10 @@ namespace TramNoi
             int fill = Motion.Between(normalFill, selectedFill, selection);
             if (!Enabled && !Selected) fill = Ghost ? background.R : 23;
             Color letters = fill >= 131 ? Dark : !Enabled ? Motion.Gray(111) : Light;
-            Color buttonFill = hasTint && Ghost && selection < .01 ? Color.FromArgb(Motion.Between(0, 38, tone), Light) : Motion.Gray(fill);
+            bool restingGhost = Ghost && selection < .01;
+            Color buttonFill = hasTint && restingGhost ? Color.FromArgb(Motion.Between(0, 38, tone), Light) : Motion.Gray(fill);
+            if (widget != null && widget.HasGlassBackground && restingGhost)
+                buttonFill = Motion.Gray(Motion.Between(23, 55, tone));
             using (var outline = Motion.RoundRect(box, glass ? Math.Min(17, box.Height / 2) : 10))
             {
                 if (glass && !(Ghost && selection < .01))

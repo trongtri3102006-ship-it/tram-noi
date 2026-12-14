@@ -180,7 +180,7 @@ namespace TramNoi
         private static Label LabelAt(Control parent, string name, int x, int y, int w, int h,
             float size = 9F, Color? color = null, bool bold = false)
         {
-            var label = new Label { Text = name, Bounds = new Rectangle(x, y, w, h),
+            var label = new WidgetLabel { Text = name, Bounds = new Rectangle(x, y, w, h),
                 AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft,
                 Font = new Font("Segoe UI", size, bold ? FontStyle.Bold : FontStyle.Regular),
                 ForeColor = color ?? TextColor };
@@ -235,6 +235,7 @@ namespace TramNoi
             keepAbove.CheckedChanged += delegate
             {
                 TopMost = state.AlwaysOnTop = keepAbove.Checked;
+                SyncGlassBackground();
                 SaveState();
             };
             menu.Items.Add(keepAbove);
@@ -514,6 +515,7 @@ namespace TramNoi
             }
             UpdatePageArrows();
             if (expanded) Invalidate(new Rectangle(0, 0, Width, viewport.Top));
+            if (glassBackground != null) glassBackground.Invalidate();
         }
 
         private void StartPageMotion(int distance)
@@ -527,10 +529,11 @@ namespace TramNoi
             frames.Start();
         }
 
-        private static Bitmap CapturePanel(Control panel)
+        private Bitmap CapturePanel(Control panel)
         {
             var image = new Bitmap(panel.Width, panel.Height);
             panel.DrawToBitmap(image, panel.ClientRectangle);
+            if (HasGlassBackground) image.MakeTransparent(GlassClear);
             return image;
         }
 
@@ -973,6 +976,7 @@ namespace TramNoi
                 regionRadius = nextRadius;
                 regionOrbit = nextOrbit;
             }
+            SyncGlassBackground();
             Invalidate();
         }
 
@@ -1015,7 +1019,10 @@ namespace TramNoi
             var surface = ExposedSurface();
             if (surface.Width < 4 || surface.Height < 4) return;
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            if (glassStyled) DrawGlassRim(e.Graphics, surface);
+            if (glassStyled)
+            {
+                if (!HasGlassBackground) DrawGlassRim(e.Graphics, surface);
+            }
             else
                 using (var border = new Pen(openness < .03 ? Motion.Gray(82) : Line))
                 using (var outline = Outline(Rectangle.Inflate(surface, -1, -1), Math.Max(1, SurfaceRadius(surface) - 1)))
@@ -1043,10 +1050,10 @@ namespace TramNoi
             if (ShowPanel)
             {
                 string heading = featureTitle ?? (MusicPage ? DateTime.Now.ToString("ddd, dd/MM", vi) : TabNames[currentPage]);
-                TextRenderer.DrawText(e.Graphics, heading, MusicPage ? statusFont : headerFont,
+                DrawWidgetText(e.Graphics, heading, MusicPage ? statusFont : headerFont,
                     new Rectangle(18, 7, 123, 27), TextColor,
                     TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
-                TextRenderer.DrawText(e.Graphics, signalText ?? StatusText(), statusFont,
+                DrawWidgetText(e.Graphics, signalText ?? StatusText(), statusFont,
                     new Rectangle(Width - 200, 7, 119, 27), Muted,
                     TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
                 if (HasSignal && IsNetworkSignal)
@@ -1075,15 +1082,15 @@ namespace TramNoi
                     PaintTimerRing(e.Graphics, ring);
                     var label = Vertical ? new Rectangle(surface.Left, ring.Bottom + 1, surface.Width, 23) :
                         new Rectangle(ring.Right + 2, surface.Top, surface.Right - ring.Right - 7, surface.Height);
-                    TextRenderer.DrawText(e.Graphics, TimeDisplay(CountdownRemaining(), true), statusFont, label, TextColor, center);
+                    DrawWidgetText(e.Graphics, TimeDisplay(CountdownRemaining(), true), statusFont, label, TextColor, center);
                 }
                 else if (Vertical)
                 {
                     int middle = surface.Top + surface.Height / 2 - (media.Playing ? 5 : 0);
                     bool hasBattery = !string.IsNullOrEmpty(batteryText);
-                    TextRenderer.DrawText(e.Graphics, clockText ?? "", statusFont,
+                    DrawWidgetText(e.Graphics, clockText ?? "", statusFont,
                         new Rectangle(surface.Left, middle - (hasBattery ? 20 : 13), surface.Width, 24), TextColor, center);
-                    if (hasBattery) TextRenderer.DrawText(e.Graphics, batteryText, statusFont,
+                    if (hasBattery) DrawWidgetText(e.Graphics, batteryText, statusFont,
                         new Rectangle(surface.Left, middle - 1, surface.Width, 24), Muted, center);
                     if (media.Playing) DrawPlayingBars(e.Graphics,
                         new Rectangle(surface.Left + (surface.Width - 13) / 2, surface.Bottom - 17, 13, 8), Accent);
@@ -1094,7 +1101,7 @@ namespace TramNoi
                         surface.Top + (surface.Height - 13) / 2, 13, 13), Accent);
                     const int inset = 24;
                     var textArea = media.Playing ? new Rectangle(surface.Left + inset, surface.Top, surface.Width - inset - 4, surface.Height) : surface;
-                    TextRenderer.DrawText(e.Graphics, StatusText(), statusFont, textArea, TextColor, center);
+                    DrawWidgetText(e.Graphics, StatusText(), statusFont, textArea, TextColor, center);
                 }
             }
             else
@@ -1116,7 +1123,7 @@ namespace TramNoi
             string normal = CompactLyricText();
             if (index < 0 || string.IsNullOrWhiteSpace(lyrics[index].Text))
             {
-                TextRenderer.DrawText(graphics, normal, statusFont, words, Muted,
+                DrawWidgetText(graphics, normal, statusFont, words, Muted,
                     center | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
                 return;
             }
@@ -1125,7 +1132,7 @@ namespace TramNoi
                 Size.Empty, TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width;
             if (textWidth <= words.Width || !animateMedia)
             {
-                TextRenderer.DrawText(graphics, line.Text, statusFont, words, TextColor,
+                DrawWidgetText(graphics, line.Text, statusFont, words, TextColor,
                     center | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
                 return;
             }
@@ -1135,7 +1142,7 @@ namespace TramNoi
                 Math.Max(0, currentTime - line.Seconds - .6) * 28);
             var original = graphics.Save();
             graphics.SetClip(words, CombineMode.Intersect);
-            TextRenderer.DrawText(graphics, line.Text, statusFont,
+            DrawWidgetText(graphics, line.Text, statusFont,
                 new Rectangle(words.Left - advance, words.Top, textWidth + 3, words.Height), TextColor,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
                 TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.PreserveGraphicsClipping);
@@ -1194,12 +1201,48 @@ namespace TramNoi
             base.OnFormClosed(e);
         }
 
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing && glassBackground != null)
+            {
+                glassBackground.ContextMenuStrip = null;
+                glassBackground.Dispose();
+                glassBackground = null;
+            }
+            base.Dispose(disposing);
+        }
+
         private sealed class BufferedPanel : Panel
         {
             public BufferedPanel()
             {
                 SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
                     ControlStyles.ResizeRedraw, true);
+            }
+        }
+
+        private sealed class WidgetLabel : Label
+        {
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                var owner = FindForm() as Widget;
+                if (owner == null || !owner.HasGlassBackground)
+                {
+                    base.OnPaint(e);
+                    return;
+                }
+                var flags = TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding;
+                var box = new Rectangle(Padding.Left, Padding.Top, Width - Padding.Horizontal, Height - Padding.Vertical);
+                if (TextAlign == ContentAlignment.MiddleLeft || TextAlign == ContentAlignment.MiddleRight ||
+                    TextAlign == ContentAlignment.MiddleCenter) flags |= TextFormatFlags.VerticalCenter;
+                if (TextAlign == ContentAlignment.BottomLeft || TextAlign == ContentAlignment.BottomRight ||
+                    TextAlign == ContentAlignment.BottomCenter) flags |= TextFormatFlags.Bottom;
+                if (TextAlign == ContentAlignment.TopRight || TextAlign == ContentAlignment.MiddleRight ||
+                    TextAlign == ContentAlignment.BottomRight) flags |= TextFormatFlags.Right;
+                if (TextAlign == ContentAlignment.TopCenter || TextAlign == ContentAlignment.MiddleCenter ||
+                    TextAlign == ContentAlignment.BottomCenter) flags |= TextFormatFlags.HorizontalCenter;
+                flags |= AutoEllipsis ? TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine : TextFormatFlags.WordBreak;
+                owner.DrawWidgetText(e.Graphics, Text, Font, box, ForeColor, flags);
             }
         }
     }

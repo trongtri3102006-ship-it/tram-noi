@@ -333,7 +333,7 @@ namespace TramNoi
                 }
             }
             bool hasMeter = signalLevel >= 0 && signalKind != SignalKind.Peripheral;
-            TextRenderer.DrawText(graphics, signalText, statusFont,
+            DrawWidgetText(graphics, signalText, statusFont,
                 new Rectangle(area.Left + 42, area.Top, area.Width - 56, area.Height - (hasMeter ? 7 : 0)),
                 TextColor, TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding |
                 TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);

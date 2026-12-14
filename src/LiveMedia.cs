@@ -157,11 +157,12 @@ namespace TramNoi
         private void AcceptPlayback(Playback next)
         {
             bool wasPlaying = media.Playing;
+            bool artworkChanged = next.Key != artworkTrack;
             if (next.Time < TimeSpan.Zero) next.Time = TimeSpan.Zero;
             if (next.Total > TimeSpan.Zero && next.Time > next.Total) next.Time = next.Total;
             if (lyrics.Count > 0 && lyricTrackKey == null && next.Key != null) lyricTrackKey = next.Key;
             if (next.Key != media.Key) lyricsMessage = null;
-            if (next.Key != artworkTrack)
+            if (artworkChanged)
             {
                 artworkTrack = next.Key;
                 if (albumImage != null) albumImage.Dispose();
@@ -173,6 +174,8 @@ namespace TramNoi
                 Invalidate(true);
             }
             media = next;
+            if (glassBackground != null && (artworkChanged || wasPlaying != media.Playing))
+                glassBackground.Invalidate();
             mediaObservedAt = interactionTime.ElapsedMilliseconds;
             bool closedLyrics = false;
             if (lyricMode && next.Key != null)

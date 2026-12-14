@@ -18,9 +18,12 @@ namespace TramNoi
         private int orbitTo;
         private Rectangle regionOrbit;
         private bool glassStyled;
+        private static readonly Color GlassClear = Color.FromArgb(1, 2, 3);
+        private GlassBackground glassBackground;
         private double glassReflection = .33;
 
         internal bool GlassStyled { get { return glassStyled; } }
+        internal bool HasGlassBackground { get { return glassBackground != null; } }
 
         private int ConfiguredOpacityPercent
         {
@@ -36,6 +39,12 @@ namespace TramNoi
         [DllImport("user32.dll")]
         private static extern bool IsZoomed(IntPtr window);
 
+        [DllImport("user32.dll")]
+        private static extern bool SetWindowPos(IntPtr window, IntPtr insertAfter, int x, int y, int width, int height, uint flags);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
+
         [DllImport("user32.dll", EntryPoint = "GetWindowLongW")]
         private static extern int GetWindowStyle(IntPtr window, int index);
 
@@ -45,11 +54,69 @@ namespace TramNoi
         private void ApplyGlass()
         {
             if (IsDisposed) return;
-            glassStyled = state != null && state.Glass == true && !SystemInformation.HighContrast;
-            // Layer the existing region so translucency follows its rounded outline.
-            double opacity = state == null || SystemInformation.HighContrast ? 1 : ConfiguredOpacityPercent / 100.0;
-            if (Opacity > 0 && Opacity != opacity) Opacity = opacity;
-            Invalidate(true);
+            bool highContrast = SystemInformation.HighContrast;
+            double opacity = state == null || highContrast ? 1 : ConfiguredOpacityPercent / 100.0;
+            bool previousStyle = glassStyled;
+            bool previousLayer = HasGlassBackground;
+            glassStyled = state != null && !highContrast && (state.Glass == true || opacity < 1);
+            if (opacity < 1 && Opacity > 0)
+            {
+                bool starting = glassBackground == null;
+                if (starting) glassBackground = new GlassBackground(this);
+                glassBackground.Opacity = opacity;
+                SyncGlassBackground();
+                if (starting)
+                {
+                    TransparencyKey = GlassClear;
+                    FinishPageMotion();
+                    ClearClosingFrame();
+                }
+            }
+            else if (glassBackground != null)
+            {
+                TransparencyKey = Color.Empty;
+                glassBackground.Dispose();
+                glassBackground = null;
+                FinishPageMotion();
+                ClearClosingFrame();
+            }
+            if (previousStyle != glassStyled || previousLayer != HasGlassBackground) Invalidate(true);
+        }
+
+        private void SyncGlassBackground()
+        {
+            if (glassBackground == null || IsDisposed) return;
+            if (!Visible || !IsHandleCreated || fullscreenHidden || Opacity == 0)
+            {
+                if (glassBackground.Visible) glassBackground.Hide();
+                return;
+            }
+            glassBackground.SyncShape(Region);
+            if (glassBackground.TopMost != TopMost) glassBackground.TopMost = TopMost;
+            if (glassBackground.Bounds != Bounds) glassBackground.Bounds = Bounds;
+            if (!glassBackground.Visible) glassBackground.Show();
+            // Keep the translucent surface immediately behind the opaque controls.
+            const uint positionOnly = 0x0010 | 0x0200 | 0x0001 | 0x0002;
+            SetWindowPos(glassBackground.Handle, Handle, 0, 0, 0, 0, positionOnly);
+            glassBackground.Invalidate();
+        }
+
+        protected override void OnVisibleChanged(EventArgs e)
+        {
+            base.OnVisibleChanged(e);
+            SyncGlassBackground();
+        }
+
+        protected override void OnLocationChanged(EventArgs e)
+        {
+            base.OnLocationChanged(e);
+            if (!updatingBounds) SyncGlassBackground();
+        }
+
+        protected override void OnActivated(EventArgs e)
+        {
+            base.OnActivated(e);
+            SyncGlassBackground();
         }
 
         protected override void WndProc(ref Message m)
@@ -62,14 +129,13 @@ namespace TramNoi
 
         protected override void OnPaintBackground(PaintEventArgs e)
         {
-            if (glassStyled)
+            if (HasGlassBackground)
             {
-                PaintWidgetBackdrop(e.Graphics, e.ClipRectangle, this);
-                var orbit = OrbitArea();
-                if (!orbit.IsEmpty)
-                    using (var ink = new SolidBrush(Ink))
-                        e.Graphics.FillEllipse(ink, orbit);
+                using (var key = new SolidBrush(GlassClear)) e.Graphics.FillRectangle(key, e.ClipRectangle);
+                return;
             }
+            if (glassStyled)
+                PaintGlassBackground(e.Graphics, e.ClipRectangle);
             else
             {
                 base.OnPaintBackground(e);
@@ -79,7 +145,43 @@ namespace TramNoi
 
         internal bool PaintWidgetBackdrop(Graphics graphics, Rectangle clip, Control child)
         {
+            if (HasGlassBackground)
+            {
+                using (var key = new SolidBrush(GlassClear)) graphics.FillRectangle(key, clip);
+                return true;
+            }
             if (!glassStyled) return PaintTrackBackdrop(graphics, clip, child);
+            return PaintGlassMaterial(graphics, clip, child);
+        }
+
+        private void PaintGlassBackground(Graphics graphics, Rectangle clip)
+        {
+            if (glassStyled)
+                PaintGlassMaterial(graphics, clip, this);
+            else
+            {
+                using (var ink = new SolidBrush(Ink)) graphics.FillRectangle(ink, clip);
+                PaintTrackBackdrop(graphics, clip, this);
+            }
+            var orbit = OrbitArea();
+            if (!orbit.IsEmpty)
+                using (var ink = new SolidBrush(Ink))
+                    graphics.FillEllipse(ink, orbit);
+        }
+
+        private void DrawWidgetText(Graphics graphics, string text, Font font, Rectangle area, Color color, TextFormatFlags flags)
+        {
+            if (HasGlassBackground)
+            {
+                // A small opaque edge keeps the glyph readable on bright wallpaper.
+                TextRenderer.DrawText(graphics, text, font, new Rectangle(area.X - 1, area.Y, area.Width, area.Height), Ink, flags);
+                TextRenderer.DrawText(graphics, text, font, new Rectangle(area.X + 1, area.Y + 1, area.Width, area.Height), Ink, flags);
+            }
+            TextRenderer.DrawText(graphics, text, font, area, color, flags);
+        }
+
+        private bool PaintGlassMaterial(Graphics graphics, Rectangle clip, Control child)
+        {
             Rectangle body = ExposedSurface();
             int radius = SurfaceRadius(body);
             for (Control control = child; control != null && control != this; control = control.Parent)
@@ -133,7 +235,79 @@ namespace TramNoi
             double next = Motion.Enabled ? glassReflection + step * .48 : .33;
             if (next == glassReflection) return;
             glassReflection = next;
-            Invalidate(surface);
+            if (glassBackground != null) glassBackground.Invalidate(surface);
+            else Invalidate(surface);
+        }
+
+        private sealed class GlassBackground : Form
+        {
+            private readonly Widget widget;
+            private Region sourceRegion;
+
+            public GlassBackground(Widget widget)
+            {
+                this.widget = widget;
+                FormBorderStyle = FormBorderStyle.None;
+                AutoScaleMode = AutoScaleMode.None;
+                StartPosition = FormStartPosition.Manual;
+                ShowInTaskbar = false;
+                DoubleBuffered = true;
+                AllowDrop = true;
+                ContextMenuStrip = widget.ContextMenuStrip;
+                SetStyle(ControlStyles.ResizeRedraw, true);
+            }
+
+            protected override bool ShowWithoutActivation { get { return true; } }
+
+            protected override CreateParams CreateParams
+            {
+                get
+                {
+                    var parameters = base.CreateParams;
+                    parameters.ExStyle |= 0x08000000 | 0x00000080; // No activation, tool window.
+                    return parameters;
+                }
+            }
+
+            public void SyncShape(Region shape)
+            {
+                if (sourceRegion == shape) return;
+                var previous = Region;
+                Region = shape == null ? null : shape.Clone();
+                sourceRegion = shape;
+                if (previous != null) previous.Dispose();
+            }
+
+            protected override void OnPaintBackground(PaintEventArgs e)
+            {
+                widget.PaintGlassBackground(e.Graphics, e.ClipRectangle);
+                if (widget.GlassStyled)
+                {
+                    var surface = widget.ExposedSurface();
+                    if (surface.Width < 6 || surface.Height < 6) return;
+                    e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                    widget.DrawGlassRim(e.Graphics, surface);
+                }
+            }
+
+            protected override void OnMouseClick(MouseEventArgs e)
+            {
+                if (IsWindowEnabled(widget.Handle)) widget.OnMouseClick(e);
+            }
+            protected override void OnMouseDown(MouseEventArgs e)
+            {
+                if (e.Button != MouseButtons.Left || !widget.ShowLivePanel || !IsWindowEnabled(widget.Handle)) return;
+                // The area around the seek track is keyed out, but still belongs to the slider.
+                var screenPoint = PointToScreen(e.Location);
+                var control = widget.page.GetChildAtPoint(widget.page.PointToClient(screenPoint)) as MotionMeter;
+                if (control == null || !control.Enabled || !control.TabStop) return;
+                var point = control.PointToClient(screenPoint);
+                SendMessage(control.Handle, 0x0201, new IntPtr(1), new IntPtr((point.Y << 16) | (point.X & 0xffff)));
+            }
+            protected override void OnDragEnter(DragEventArgs e) { widget.OnDragEnter(e); }
+            protected override void OnDragOver(DragEventArgs e) { widget.OnDragOver(e); }
+            protected override void OnDragLeave(EventArgs e) { widget.OnDragLeave(e); }
+            protected override void OnDragDrop(DragEventArgs e) { widget.OnDragDrop(e); }
         }
 
         private void DrawGlassRim(Graphics graphics, Rectangle surface)
@@ -252,7 +426,7 @@ namespace TramNoi
                     graphics.DrawArc(active, ring, -90, (float)(Math.Min(1, elapsed) * 360));
                 int seconds = Math.Max(0, (int)Math.Ceiling(CountdownRemaining().TotalSeconds));
                 string middle = seconds >= 60 ? ((seconds + 59) / 60) + "′" : seconds.ToString();
-                TextRenderer.DrawText(graphics, middle, Font, area, TextColor,
+                DrawWidgetText(graphics, middle, Font, area, TextColor,
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
             }
         }
