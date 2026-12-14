@@ -48,7 +48,7 @@ namespace TramNoi
             return Color.FromArgb((int)Math.Round(r * factor), (int)Math.Round(g * factor), (int)Math.Round(b * factor));
         }
 
-        internal bool PaintTrackBackdrop(Graphics graphics, Rectangle clip, Control child)
+        internal bool PaintTrackBackdrop(Graphics graphics, Rectangle clip, Control child, bool rounded = false)
         {
             if (trackAccent.IsEmpty || !media.Playing || !MusicPage && expanded) return false;
             Rectangle backdrop = ExposedSurface();
@@ -67,7 +67,9 @@ namespace TramNoi
                     Colors = new[] { Ink, middle, trackAccent },
                     Positions = new[] { 0f, .52f, 1f }
                 };
-                graphics.FillRectangle(brush, region);
+                if (rounded)
+                    using (var shape = Outline(backdrop, SurfaceRadius(backdrop))) graphics.FillPath(brush, shape);
+                else graphics.FillRectangle(brush, region);
             }
             return true;
         }

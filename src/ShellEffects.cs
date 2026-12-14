@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
-using System.Drawing.Text;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows.Forms;
@@ -73,7 +72,7 @@ namespace TramNoi
             bool previousStyle = glassStyled;
             bool previousLayer = HasGlassBackground;
             glassStyled = state != null && !highContrast && state.Glass == true;
-            if (opacity < 1 && Opacity > 0)
+            if (state != null && !highContrast && Opacity > 0 && (glassStyled || state.OpacityPercent.HasValue))
             {
                 bool starting = glassBackground == null;
                 if (starting) glassBackground = new GlassBackground(this);
@@ -105,7 +104,6 @@ namespace TramNoi
                 if (glassBackground.Visible) glassBackground.Hide();
                 return;
             }
-            glassBackground.SyncShape(Region);
             if (glassBackground.TopMost != TopMost) glassBackground.TopMost = TopMost;
             if (glassBackground.Bounds != Bounds) glassBackground.Bounds = Bounds;
             if (!glassBackground.Visible) glassBackground.Show();
@@ -170,13 +168,14 @@ namespace TramNoi
 
         private void PaintGlassBackground(Graphics graphics, Rectangle clip)
         {
+            var surface = ExposedSurface();
             if (glassStyled)
                 PaintGlassMaterial(graphics, clip, this);
-            else
-            {
-                using (var ink = new SolidBrush(Ink)) graphics.FillRectangle(ink, clip);
-                PaintTrackBackdrop(graphics, clip, this);
-            }
+            else if (surface.Width > 0 && surface.Height > 0 &&
+                !PaintTrackBackdrop(graphics, clip, this, true))
+                using (var ink = new SolidBrush(Ink))
+                using (var outline = Outline(surface, SurfaceRadius(surface)))
+                    graphics.FillPath(ink, outline);
             var orbit = OrbitArea();
             if (!orbit.IsEmpty)
                 using (var ink = new SolidBrush(Ink))
@@ -203,34 +202,7 @@ namespace TramNoi
             bool bright = glassAmbientBrightness * (1 - opacity) + 35 * opacity >= 142;
             Color foreground = bright ? (color == Muted ? Motion.Gray(42) : Ink) :
                 (color == Muted && opacity < .60 ? TextColor : color);
-            using (var format = new StringFormat(StringFormat.GenericTypographic))
-            using (var fill = new SolidBrush(foreground))
-            {
-                format.Alignment = (flags & TextFormatFlags.Right) != 0 ? StringAlignment.Far :
-                    (flags & TextFormatFlags.HorizontalCenter) != 0 ? StringAlignment.Center : StringAlignment.Near;
-                format.LineAlignment = (flags & TextFormatFlags.Bottom) != 0 ? StringAlignment.Far :
-                    (flags & TextFormatFlags.VerticalCenter) != 0 ? StringAlignment.Center : StringAlignment.Near;
-                if ((flags & TextFormatFlags.SingleLine) != 0) format.FormatFlags |= StringFormatFlags.NoWrap;
-                format.Trimming = (flags & TextFormatFlags.EndEllipsis) != 0 ? StringTrimming.EllipsisCharacter : StringTrimming.Word;
-                var saved = graphics.Save();
-                try
-                {
-                    graphics.SetClip(clip, CombineMode.Intersect);
-                    if (!bright && opacity < .55)
-                    {
-                        using (var path = new GraphicsPath())
-                        using (var rim = new Pen(Color.FromArgb(130, 9, 11, 14), 1.1f) { LineJoin = LineJoin.Round })
-                        {
-                            path.AddString(text, font.FontFamily, (int)font.Style,
-                                font.SizeInPoints * graphics.DpiY / 72f, area, format);
-                            graphics.DrawPath(rim, path);
-                            graphics.FillPath(fill, path);
-                        }
-                    }
-                    else graphics.DrawString(text, font, fill, area, format);
-                }
-                finally { graphics.Restore(saved); }
-            }
+            PixelText.Draw(graphics, text, font, area, clip, foreground, flags);
         }
 
         private void UpdateGlassContrast(long now)
@@ -352,7 +324,6 @@ namespace TramNoi
         private sealed class GlassBackground : Form
         {
             private readonly Widget widget;
-            private Region sourceRegion;
             private bool frameQueued;
             public double MaterialOpacity { get; set; }
             internal bool LastFramePresented { get; private set; }
@@ -414,15 +385,6 @@ namespace TramNoi
                 }
             }
 
-            public void SyncShape(Region shape)
-            {
-                if (sourceRegion == shape) return;
-                var previous = Region;
-                Region = shape == null ? null : shape.Clone();
-                sourceRegion = shape;
-                if (previous != null) previous.Dispose();
-            }
-
             public void QueueFrame()
             {
                 if (frameQueued || !Visible || !widget.IsHandleCreated || IsDisposed) return;
@@ -437,23 +399,26 @@ namespace TramNoi
             internal void PaintFrame(Graphics graphics)
             {
                 var box = ClientRectangle;
-                using (var material = new Bitmap(box.Width, box.Height, PixelFormat.Format32bppPArgb))
+                const int edgeScale = 2;
+                using (var material = new Bitmap(box.Width * edgeScale, box.Height * edgeScale, PixelFormat.Format32bppPArgb))
                 using (var materialGraphics = Graphics.FromImage(material))
                 using (var filter = new ImageAttributes())
                 {
+                    materialGraphics.ScaleTransform(edgeScale, edgeScale);
+                    materialGraphics.SmoothingMode = SmoothingMode.AntiAlias;
                     widget.PaintGlassBackground(materialGraphics, box);
                     var surface = widget.ExposedSurface();
-                    if (widget.GlassStyled && surface.Width >= 6 && surface.Height >= 6)
-                    {
-                        materialGraphics.SmoothingMode = SmoothingMode.AntiAlias;
-                        widget.DrawGlassRim(materialGraphics, surface);
-                    }
+                    if (surface.Width >= 6 && surface.Height >= 6) widget.DrawSurfaceRim(materialGraphics, surface);
+                    filter.SetWrapMode(WrapMode.TileFlipXY);
                     filter.SetColorMatrix(new ColorMatrix { Matrix33 = (float)MaterialOpacity });
-                    graphics.DrawImage(material, box, 0, 0, box.Width, box.Height, GraphicsUnit.Pixel, filter);
+                    graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                    graphics.PixelOffsetMode = PixelOffsetMode.Half;
+                    graphics.DrawImage(material, box, 0, 0, material.Width, material.Height, GraphicsUnit.Pixel, filter);
                 }
 
+                graphics.InterpolationMode = InterpolationMode.NearestNeighbor;
+                graphics.PixelOffsetMode = PixelOffsetMode.None;
                 graphics.SmoothingMode = SmoothingMode.AntiAlias;
-                graphics.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
                 foreach (var draw in widget.glassHeaderText) draw(graphics);
                 if (widget.ShowLivePanel) widget.PaintGlassLabels(graphics, widget.page);
             }
@@ -473,10 +438,13 @@ namespace TramNoi
                 try
                 {
                     using (var frame = new Bitmap(size.Width, size.Height, size.Width * 4, PixelFormat.Format32bppPArgb, pixels))
-                    using (var graphics = Graphics.FromImage(frame))
                     {
-                        graphics.Clear(Color.Transparent);
-                        PaintFrame(graphics);
+                        frame.SetResolution(widget.DeviceDpi, widget.DeviceDpi);
+                        using (var graphics = Graphics.FromImage(frame))
+                        {
+                            graphics.Clear(Color.Transparent);
+                            PaintFrame(graphics);
+                        }
                     }
                     var position = Location;
                     var origin = Point.Empty;
@@ -548,6 +516,15 @@ namespace TramNoi
                 using (var outline = Outline(inner, Math.Max(1, radius - 2)))
                     graphics.DrawPath(pen, outline);
             }
+        }
+
+        private void DrawSurfaceRim(Graphics graphics, Rectangle surface)
+        {
+            if (glassStyled) DrawGlassRim(graphics, surface);
+            else
+                using (var border = new Pen(openness < .03 ? Motion.Gray(82) : Line))
+                using (var outline = Outline(Rectangle.Inflate(surface, -1, -1), Math.Max(1, SurfaceRadius(surface) - 1)))
+                    graphics.DrawPath(border, outline);
         }
 
         protected override CreateParams CreateParams

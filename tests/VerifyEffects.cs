@@ -204,6 +204,10 @@ namespace TramNoi
                                     .SelectMany(y => Enumerable.Range(sample.Left, sample.Width).Select(x => frame.GetPixel(x, y)))
                                     .Any(c => c.A >= 245 && c.R < 30),
                                     "bright backdrop uses dark opaque text in " + (glass ? "glass" : "regular") + " mode");
+                                Check(frame.GetPixel(0, 0).A == 0 && Enumerable.Range(0, 15)
+                                    .SelectMany(y => Enumerable.Range(0, 15).Select(x => frame.GetPixel(x, y).A))
+                                    .Any(alpha => alpha > 3 && alpha < 45),
+                                    "rounded corners include smoothly covered pixels in " + (glass ? "glass" : "regular") + " mode");
                             }
                             frame.Save(Path.Combine(root, "glass-bright-text.png"), ImageFormat.Png);
                         }

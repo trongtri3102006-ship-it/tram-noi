@@ -1030,14 +1030,7 @@ namespace TramNoi
             var surface = ExposedSurface();
             if (surface.Width < 4 || surface.Height < 4) return;
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            if (glassStyled)
-            {
-                if (!HasGlassBackground) DrawGlassRim(e.Graphics, surface);
-            }
-            else
-                using (var border = new Pen(openness < .03 ? Motion.Gray(82) : Line))
-                using (var outline = Outline(Rectangle.Inflate(surface, -1, -1), Math.Max(1, SurfaceRadius(surface) - 1)))
-                    e.Graphics.DrawPath(border, outline);
+            if (!HasGlassBackground) DrawSurfaceRim(e.Graphics, surface);
             var orbit = OrbitArea();
             if (!orbit.IsEmpty) PaintTimerRing(e.Graphics, orbit);
             DrawPrivacy(e.Graphics, surface);
