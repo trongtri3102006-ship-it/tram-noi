@@ -69,7 +69,8 @@ namespace TramNoi
                         slider.Value = 37;
                         double expected = SystemInformation.HighContrast ? 1 : .63;
                         var background = (Form)typeof(Widget).GetField("glassBackground", Hidden).GetValue(form);
-                        Check(form.Opacity == 1 && Math.Abs((background == null ? 1 : background.Opacity) - expected) < .005 &&
+                        double actual = background == null ? 1 : (double)background.GetType().GetProperty("MaterialOpacity").GetValue(background);
+                        Check(form.Opacity == 1 && Math.Abs(actual - expected) < .005 &&
                             dialog.Controls.OfType<Label>().Any(label => label.Text == "37% trong suốt"),
                             "slider previews an individual percentage immediately");
                         slider.Value = 0;
@@ -80,8 +81,8 @@ namespace TramNoi
                             uint color, flags;
                             byte alpha;
                             background = (Form)typeof(Widget).GetField("glassBackground", Hidden).GetValue(form);
-                            Check(GetLayeredWindowAttributes(background.Handle, out color, out alpha, out flags) &&
-                                (flags & 2) != 0 && alpha == 51, "80% sets 20% opacity on the background only");
+                            Check((double)background.GetType().GetProperty("MaterialOpacity").GetValue(background) == .20,
+                                "80% sets 20% opacity on the background only");
                             Check(GetLayeredWindowAttributes(form.Handle, out color, out alpha, out flags) &&
                                 (flags & 1) != 0 && ((flags & 2) == 0 || alpha == 255),
                                 "content window keeps full opacity and exposes only the keyed background");

@@ -1,6 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.Drawing.Text;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows.Forms;
@@ -20,6 +23,10 @@ namespace TramNoi
         private bool glassStyled;
         private static readonly Color GlassClear = Color.FromArgb(1, 2, 3);
         private GlassBackground glassBackground;
+        private readonly List<Action<Graphics>> glassHeaderText = new List<Action<Graphics>>();
+        private bool capturingPageFrame;
+        private long nextGlassContrastCheck;
+        private int glassAmbientBrightness;
         private double glassReflection = .33;
 
         internal bool GlassStyled { get { return glassStyled; } }
@@ -45,6 +52,13 @@ namespace TramNoi
         [DllImport("user32.dll")]
         private static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
 
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetDC(IntPtr window);
+        [DllImport("user32.dll")]
+        private static extern int ReleaseDC(IntPtr window, IntPtr context);
+        [DllImport("gdi32.dll")]
+        private static extern uint GetPixel(IntPtr context, int x, int y);
+
         [DllImport("user32.dll", EntryPoint = "GetWindowLongW")]
         private static extern int GetWindowStyle(IntPtr window, int index);
 
@@ -58,12 +72,12 @@ namespace TramNoi
             double opacity = state == null || highContrast ? 1 : ConfiguredOpacityPercent / 100.0;
             bool previousStyle = glassStyled;
             bool previousLayer = HasGlassBackground;
-            glassStyled = state != null && !highContrast && (state.Glass == true || opacity < 1);
+            glassStyled = state != null && !highContrast && state.Glass == true;
             if (opacity < 1 && Opacity > 0)
             {
                 bool starting = glassBackground == null;
                 if (starting) glassBackground = new GlassBackground(this);
-                glassBackground.Opacity = opacity;
+                glassBackground.MaterialOpacity = opacity;
                 SyncGlassBackground();
                 if (starting)
                 {
@@ -98,7 +112,7 @@ namespace TramNoi
             // Keep the translucent surface immediately behind the opaque controls.
             const uint positionOnly = 0x0010 | 0x0200 | 0x0001 | 0x0002;
             SetWindowPos(glassBackground.Handle, Handle, 0, 0, 0, 0, positionOnly);
-            glassBackground.Invalidate();
+            glassBackground.QueueFrame();
         }
 
         protected override void OnVisibleChanged(EventArgs e)
@@ -171,13 +185,109 @@ namespace TramNoi
 
         private void DrawWidgetText(Graphics graphics, string text, Font font, Rectangle area, Color color, TextFormatFlags flags)
         {
-            if (HasGlassBackground)
+            if (HasGlassBackground && !capturingPageFrame)
             {
-                // A small opaque edge keeps the glyph readable on bright wallpaper.
-                TextRenderer.DrawText(graphics, text, font, new Rectangle(area.X - 1, area.Y, area.Width, area.Height), Ink, flags);
-                TextRenderer.DrawText(graphics, text, font, new Rectangle(area.X + 1, area.Y + 1, area.Width, area.Height), Ink, flags);
+                Rectangle clip = (flags & TextFormatFlags.PreserveGraphicsClipping) != 0
+                    ? Rectangle.Ceiling(graphics.ClipBounds) : area;
+                glassHeaderText.Add(target => PaintGlassText(target, text, font, area, clip, color, flags));
+                return;
             }
             TextRenderer.DrawText(graphics, text, font, area, color, flags);
+        }
+
+        private void PaintGlassText(Graphics graphics, string text, Font font, Rectangle area, Rectangle clip,
+            Color color, TextFormatFlags flags)
+        {
+            if (string.IsNullOrEmpty(text) || area.Width <= 0 || area.Height <= 0) return;
+            double opacity = glassBackground.MaterialOpacity;
+            bool bright = glassAmbientBrightness * (1 - opacity) + 35 * opacity >= 142;
+            Color foreground = bright ? (color == Muted ? Motion.Gray(42) : Ink) :
+                (color == Muted && opacity < .60 ? TextColor : color);
+            using (var format = new StringFormat(StringFormat.GenericTypographic))
+            using (var fill = new SolidBrush(foreground))
+            {
+                format.Alignment = (flags & TextFormatFlags.Right) != 0 ? StringAlignment.Far :
+                    (flags & TextFormatFlags.HorizontalCenter) != 0 ? StringAlignment.Center : StringAlignment.Near;
+                format.LineAlignment = (flags & TextFormatFlags.Bottom) != 0 ? StringAlignment.Far :
+                    (flags & TextFormatFlags.VerticalCenter) != 0 ? StringAlignment.Center : StringAlignment.Near;
+                if ((flags & TextFormatFlags.SingleLine) != 0) format.FormatFlags |= StringFormatFlags.NoWrap;
+                format.Trimming = (flags & TextFormatFlags.EndEllipsis) != 0 ? StringTrimming.EllipsisCharacter : StringTrimming.Word;
+                var saved = graphics.Save();
+                try
+                {
+                    graphics.SetClip(clip, CombineMode.Intersect);
+                    if (!bright && opacity < .55)
+                    {
+                        using (var path = new GraphicsPath())
+                        using (var rim = new Pen(Color.FromArgb(130, 9, 11, 14), 1.1f) { LineJoin = LineJoin.Round })
+                        {
+                            path.AddString(text, font.FontFamily, (int)font.Style,
+                                font.SizeInPoints * graphics.DpiY / 72f, area, format);
+                            graphics.DrawPath(rim, path);
+                            graphics.FillPath(fill, path);
+                        }
+                    }
+                    else graphics.DrawString(text, font, fill, area, format);
+                }
+                finally { graphics.Restore(saved); }
+            }
+        }
+
+        private void UpdateGlassContrast(long now)
+        {
+            if (glassBackground == null || fullscreenHidden || now < nextGlassContrastCheck) return;
+            nextGlassContrastCheck = now + 400;
+            var monitor = Screen.FromRectangle(Bounds).Bounds;
+            var surface = ExposedSurface();
+            surface.Offset(Location);
+            // Only sample a few pixels just outside the widget, without taking a screenshot.
+            var positions = new[]
+            {
+                new Point(surface.Left - 5, surface.Top + surface.Height / 2),
+                new Point(surface.Right + 4, surface.Top + surface.Height / 2),
+                new Point(surface.Left + surface.Width / 4, surface.Top - 5),
+                new Point(surface.Left + surface.Width * 3 / 4, surface.Top - 5),
+                new Point(surface.Left + surface.Width / 4, surface.Bottom + 4),
+                new Point(surface.Left + surface.Width * 3 / 4, surface.Bottom + 4)
+            };
+            var context = GetDC(IntPtr.Zero);
+            if (context == IntPtr.Zero) return;
+            var samples = new List<int>(positions.Length);
+            try
+            {
+                foreach (var point in positions)
+                {
+                    if (!monitor.Contains(point) || Bounds.Contains(point)) continue;
+                    uint pixel = GetPixel(context, point.X, point.Y);
+                    if (pixel == uint.MaxValue) continue;
+                    samples.Add((int)((54 * (pixel & 255) + 183 * ((pixel >> 8) & 255) +
+                        19 * ((pixel >> 16) & 255)) / 256));
+                }
+            }
+            finally { ReleaseDC(IntPtr.Zero, context); }
+            if (samples.Count == 0) return;
+            samples.Sort();
+            int middle = samples.Count / 2;
+            int current = (samples[middle] + samples[(samples.Count - 1) / 2]) / 2;
+            if (Math.Abs(current - glassAmbientBrightness) < 6) return;
+            glassAmbientBrightness = current;
+            glassBackground.QueueFrame();
+        }
+
+        private void PaintGlassLabels(Graphics graphics, Control parent)
+        {
+            foreach (Control child in parent.Controls)
+            {
+                if (!child.Visible) continue;
+                var label = child as WidgetLabel;
+                if (label != null)
+                {
+                    var area = label.TextArea;
+                    area.Offset(PointToClient(label.PointToScreen(Point.Empty)));
+                    PaintGlassText(graphics, label.Text, label.Font, area, area, label.ForeColor, label.PaintFlags);
+                }
+                else if (child.HasChildren) PaintGlassLabels(graphics, child);
+            }
         }
 
         private bool PaintGlassMaterial(Graphics graphics, Rectangle clip, Control child)
@@ -235,7 +345,7 @@ namespace TramNoi
             double next = Motion.Enabled ? glassReflection + step * .48 : .33;
             if (next == glassReflection) return;
             glassReflection = next;
-            if (glassBackground != null) glassBackground.Invalidate(surface);
+            if (glassBackground != null) glassBackground.QueueFrame();
             else Invalidate(surface);
         }
 
@@ -243,6 +353,41 @@ namespace TramNoi
         {
             private readonly Widget widget;
             private Region sourceRegion;
+            private bool frameQueued;
+            public double MaterialOpacity { get; set; }
+            internal bool LastFramePresented { get; private set; }
+
+            [StructLayout(LayoutKind.Sequential)]
+            private struct BitmapHeader
+            {
+                public uint Size;
+                public int Width, Height;
+                public ushort Planes, Bits;
+                public uint Compression, ImageSize;
+                public int PixelsPerMeterX, PixelsPerMeterY;
+                public uint ColorsUsed, ColorsImportant;
+            }
+
+            [StructLayout(LayoutKind.Sequential, Pack = 1)]
+            private struct AlphaBlend
+            {
+                public byte Operation, Flags, Opacity, AlphaFormat;
+            }
+
+            [DllImport("gdi32.dll")]
+            private static extern IntPtr CreateDIBSection(IntPtr dc, ref BitmapHeader header, uint usage,
+                out IntPtr pixels, IntPtr section, uint offset);
+            [DllImport("gdi32.dll")]
+            private static extern IntPtr CreateCompatibleDC(IntPtr dc);
+            [DllImport("gdi32.dll")]
+            private static extern IntPtr SelectObject(IntPtr dc, IntPtr resource);
+            [DllImport("gdi32.dll")]
+            private static extern bool DeleteObject(IntPtr resource);
+            [DllImport("gdi32.dll")]
+            private static extern bool DeleteDC(IntPtr dc);
+            [DllImport("user32.dll")]
+            private static extern bool UpdateLayeredWindow(IntPtr window, IntPtr target,
+                ref Point position, ref Size size, IntPtr source, ref Point origin, uint colorKey, ref AlphaBlend blend, uint flags);
 
             public GlassBackground(Widget widget)
             {
@@ -264,7 +409,7 @@ namespace TramNoi
                 get
                 {
                     var parameters = base.CreateParams;
-                    parameters.ExStyle |= 0x08000000 | 0x00000080; // No activation, tool window.
+                    parameters.ExStyle |= 0x08000000 | 0x00000080 | 0x00080000; // No activation, tool window, per-pixel alpha.
                     return parameters;
                 }
             }
@@ -278,15 +423,71 @@ namespace TramNoi
                 if (previous != null) previous.Dispose();
             }
 
-            protected override void OnPaintBackground(PaintEventArgs e)
+            public void QueueFrame()
             {
-                widget.PaintGlassBackground(e.Graphics, e.ClipRectangle);
-                if (widget.GlassStyled)
+                if (frameQueued || !Visible || !widget.IsHandleCreated || IsDisposed) return;
+                frameQueued = true;
+                widget.BeginInvoke((Action)delegate
                 {
+                    frameQueued = false;
+                    if (Visible && !IsDisposed) PresentFrame();
+                });
+            }
+
+            internal void PaintFrame(Graphics graphics)
+            {
+                var box = ClientRectangle;
+                using (var material = new Bitmap(box.Width, box.Height, PixelFormat.Format32bppPArgb))
+                using (var materialGraphics = Graphics.FromImage(material))
+                using (var filter = new ImageAttributes())
+                {
+                    widget.PaintGlassBackground(materialGraphics, box);
                     var surface = widget.ExposedSurface();
-                    if (surface.Width < 6 || surface.Height < 6) return;
-                    e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-                    widget.DrawGlassRim(e.Graphics, surface);
+                    if (widget.GlassStyled && surface.Width >= 6 && surface.Height >= 6)
+                    {
+                        materialGraphics.SmoothingMode = SmoothingMode.AntiAlias;
+                        widget.DrawGlassRim(materialGraphics, surface);
+                    }
+                    filter.SetColorMatrix(new ColorMatrix { Matrix33 = (float)MaterialOpacity });
+                    graphics.DrawImage(material, box, 0, 0, box.Width, box.Height, GraphicsUnit.Pixel, filter);
+                }
+
+                graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                graphics.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+                foreach (var draw in widget.glassHeaderText) draw(graphics);
+                if (widget.ShowLivePanel) widget.PaintGlassLabels(graphics, widget.page);
+            }
+
+            private void PresentFrame()
+            {
+                var size = ClientSize;
+                if (size.Width < 1 || size.Height < 1) return;
+                var header = new BitmapHeader { Size = (uint)Marshal.SizeOf(typeof(BitmapHeader)),
+                    Width = size.Width, Height = -size.Height, Planes = 1, Bits = 32 };
+                IntPtr pixels;
+                var image = CreateDIBSection(IntPtr.Zero, ref header, 0, out pixels, IntPtr.Zero, 0);
+                if (image == IntPtr.Zero) return;
+                var dc = CreateCompatibleDC(IntPtr.Zero);
+                if (dc == IntPtr.Zero) { DeleteObject(image); return; }
+                var previous = SelectObject(dc, image);
+                try
+                {
+                    using (var frame = new Bitmap(size.Width, size.Height, size.Width * 4, PixelFormat.Format32bppPArgb, pixels))
+                    using (var graphics = Graphics.FromImage(frame))
+                    {
+                        graphics.Clear(Color.Transparent);
+                        PaintFrame(graphics);
+                    }
+                    var position = Location;
+                    var origin = Point.Empty;
+                    var blend = new AlphaBlend { Opacity = 255, AlphaFormat = 1 };
+                    LastFramePresented = UpdateLayeredWindow(Handle, IntPtr.Zero, ref position, ref size, dc, ref origin, 0, ref blend, 2);
+                }
+                finally
+                {
+                    SelectObject(dc, previous);
+                    DeleteDC(dc);
+                    DeleteObject(image);
                 }
             }
 

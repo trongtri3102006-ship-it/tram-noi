@@ -175,7 +175,7 @@ namespace TramNoi
             }
             media = next;
             if (glassBackground != null && (artworkChanged || wasPlaying != media.Playing))
-                glassBackground.Invalidate();
+                glassBackground.QueueFrame();
             mediaObservedAt = interactionTime.ElapsedMilliseconds;
             bool closedLyrics = false;
             if (lyricMode && next.Key != null)

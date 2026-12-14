@@ -16,13 +16,13 @@ Trạm Nổi là thanh tiện ích nổi cho Windows. Khi thu gọn, viên thu�
 Bản 1.0 chưa ký số. Bạn có thể kiểm tra bản tải bằng lệnh `Get-FileHash .\TramNoi.exe -Algorithm SHA256`.
 
 ```text
-403E86B2FC9F109FE4C65E13CB239677EFD04E913D8892C51C1EE0CB66A028E8
+B1097565E21B8D00BDC9F19F06B89E5C661A4D9443F02546843B6903E5F6651C
 ```
 
 ## Giao diện và thông báo
 
 - Biểu tượng mạng xuất hiện thoáng qua khi Windows báo có hoặc mất kết nối Internet. Khi kết nối lại, các vạch tín hiệu sáng dần.
-- Mở **⋯ → Cài đặt → Độ trong suốt** rồi kéo thanh trượt từ **0% đến 80%** để chỉnh riêng nền kính. Chữ, ảnh và các nút giữ độ đậm. Mức đã chọn được lưu khi đóng hộp thoại. Chọn **Tự động** để dùng mức mặc định theo chế độ Kính mờ. Chế độ tương phản cao của Windows ưu tiên nền mờ đục.
+- Mở **⋯ → Cài đặt → Độ trong suốt** rồi kéo thanh trượt từ **0% đến 80%** để chỉnh riêng lớp nền. Chữ, ảnh và các nút giữ độ đậm trong chế độ thường và Kính mờ. Cạnh chữ được làm mịn và màu chữ điều chỉnh theo độ sáng quanh viên thuốc. Mức đã chọn được lưu khi đóng hộp thoại. Chọn **Tự động** để dùng mức mặc định theo chế độ Kính mờ. Chế độ tương phản cao của Windows ưu tiên nền mờ đục.
 
 ## Ghim lời bài hát
 

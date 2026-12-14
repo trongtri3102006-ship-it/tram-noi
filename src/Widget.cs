@@ -354,7 +354,9 @@ namespace TramNoi
                 (quickMenu != null && quickMenu.Visible) ||
                 (screenSelector != null && !screenSelector.IsDisposed && screenSelector.DroppedDown);
             var foreground = GetForegroundWindow();
-            CheckFullscreen(foreground, paused, interactionTime.ElapsedMilliseconds);
+            long now = interactionTime.ElapsedMilliseconds;
+            CheckFullscreen(foreground, paused, now);
+            UpdateGlassContrast(now);
             if (fullscreenHidden || shelfDrag) return;
             const uint rootOwner = 3;
             bool foreignSwitch = !paused && foreground != IntPtr.Zero &&
@@ -370,7 +372,7 @@ namespace TramNoi
             Point pointer = PointToClient(Cursor.Position);
             bool inside = ClientRectangle.Contains(pointer) && (Region == null || Region.IsVisible(pointer));
             MoveGlassReflection(pointer, inside && !paused);
-            FollowInteraction(inside, paused, foreignSwitch, interactionTime.ElapsedMilliseconds);
+            FollowInteraction(inside, paused, foreignSwitch, now);
         }
 
         private static bool IsBrowserWindow(IntPtr foreground)
@@ -515,7 +517,7 @@ namespace TramNoi
             }
             UpdatePageArrows();
             if (expanded) Invalidate(new Rectangle(0, 0, Width, viewport.Top));
-            if (glassBackground != null) glassBackground.Invalidate();
+            if (glassBackground != null) glassBackground.QueueFrame();
         }
 
         private void StartPageMotion(int distance)
@@ -532,7 +534,9 @@ namespace TramNoi
         private Bitmap CapturePanel(Control panel)
         {
             var image = new Bitmap(panel.Width, panel.Height);
-            panel.DrawToBitmap(image, panel.ClientRectangle);
+            capturingPageFrame = true;
+            try { panel.DrawToBitmap(image, panel.ClientRectangle); }
+            finally { capturingPageFrame = false; }
             if (HasGlassBackground) image.MakeTransparent(GlassClear);
             return image;
         }
@@ -1016,6 +1020,13 @@ namespace TramNoi
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
+            glassHeaderText.Clear();
+            PaintWidget(e);
+            if (glassBackground != null) glassBackground.QueueFrame();
+        }
+
+        private void PaintWidget(PaintEventArgs e)
+        {
             var surface = ExposedSurface();
             if (surface.Width < 4 || surface.Height < 4) return;
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
@@ -1223,26 +1234,34 @@ namespace TramNoi
 
         private sealed class WidgetLabel : Label
         {
+            internal Rectangle TextArea
+            {
+                get { return new Rectangle(Padding.Left, Padding.Top, Width - Padding.Horizontal, Height - Padding.Vertical); }
+            }
+
+            internal TextFormatFlags PaintFlags
+            {
+                get
+                {
+                    var flags = TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding;
+                    if (TextAlign == ContentAlignment.MiddleLeft || TextAlign == ContentAlignment.MiddleRight ||
+                        TextAlign == ContentAlignment.MiddleCenter) flags |= TextFormatFlags.VerticalCenter;
+                    if (TextAlign == ContentAlignment.BottomLeft || TextAlign == ContentAlignment.BottomRight ||
+                        TextAlign == ContentAlignment.BottomCenter) flags |= TextFormatFlags.Bottom;
+                    if (TextAlign == ContentAlignment.TopRight || TextAlign == ContentAlignment.MiddleRight ||
+                        TextAlign == ContentAlignment.BottomRight) flags |= TextFormatFlags.Right;
+                    if (TextAlign == ContentAlignment.TopCenter || TextAlign == ContentAlignment.MiddleCenter ||
+                        TextAlign == ContentAlignment.BottomCenter) flags |= TextFormatFlags.HorizontalCenter;
+                    return flags | (AutoEllipsis ? TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine : TextFormatFlags.WordBreak);
+                }
+            }
+
             protected override void OnPaint(PaintEventArgs e)
             {
                 var owner = FindForm() as Widget;
-                if (owner == null || !owner.HasGlassBackground)
-                {
-                    base.OnPaint(e);
-                    return;
-                }
-                var flags = TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding;
-                var box = new Rectangle(Padding.Left, Padding.Top, Width - Padding.Horizontal, Height - Padding.Vertical);
-                if (TextAlign == ContentAlignment.MiddleLeft || TextAlign == ContentAlignment.MiddleRight ||
-                    TextAlign == ContentAlignment.MiddleCenter) flags |= TextFormatFlags.VerticalCenter;
-                if (TextAlign == ContentAlignment.BottomLeft || TextAlign == ContentAlignment.BottomRight ||
-                    TextAlign == ContentAlignment.BottomCenter) flags |= TextFormatFlags.Bottom;
-                if (TextAlign == ContentAlignment.TopRight || TextAlign == ContentAlignment.MiddleRight ||
-                    TextAlign == ContentAlignment.BottomRight) flags |= TextFormatFlags.Right;
-                if (TextAlign == ContentAlignment.TopCenter || TextAlign == ContentAlignment.MiddleCenter ||
-                    TextAlign == ContentAlignment.BottomCenter) flags |= TextFormatFlags.HorizontalCenter;
-                flags |= AutoEllipsis ? TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine : TextFormatFlags.WordBreak;
-                owner.DrawWidgetText(e.Graphics, Text, Font, box, ForeColor, flags);
+                if (owner != null && owner.HasGlassBackground && !owner.capturingPageFrame)
+                    owner.glassBackground.QueueFrame();
+                else base.OnPaint(e);
             }
         }
     }

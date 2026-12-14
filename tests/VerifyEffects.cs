@@ -169,11 +169,46 @@ namespace TramNoi
                         Wait();
                         form.Opacity = 1;
                         Call(form, "ApplyGlass");
+                        Wait();
                         var background = (Form)Read(form, "glassBackground");
                         Check(form.Opacity == 1 && background != null && background.Visible &&
-                            Math.Abs(background.Opacity - .96) < .005 && background.Bounds == form.Bounds &&
+                            Math.Abs((double)background.GetType().GetProperty("MaterialOpacity").GetValue(background) - .96) < .005 &&
+                            background.Bounds == form.Bounds &&
                             GetWindow(form.Handle, 2) == background.Handle,
                             "glass adds a shaped translucent background behind fully opaque content");
+                        settings.OpacityPercent = 20;
+                        Call(form, "ApplyGlass");
+                        Wait();
+                        Check((bool)background.GetType().GetProperty("LastFramePresented", Private).GetValue(background),
+                            "Windows accepted the per-pixel glass composition");
+                        using (var frame = new Bitmap(form.Width, form.Height, PixelFormat.Format32bppPArgb))
+                        using (var graphics = Graphics.FromImage(frame))
+                        {
+                            background.GetType().GetMethod("PaintFrame", Private).Invoke(background, new object[] { graphics });
+                            var sample = new Rectangle(16, 7, 123, 27);
+                            var pixels = Enumerable.Range(sample.Top, sample.Height)
+                                .SelectMany(y => Enumerable.Range(sample.Left, sample.Width).Select(x => frame.GetPixel(x, y)))
+                                .ToArray();
+                            Check(pixels.Any(c => c.A <= 55) && pixels.Any(c => c.A >= 245 && c.R > 200) &&
+                                pixels.Any(c => c.A > 70 && c.A < 230),
+                                "text has full-coverage glyphs and smooth alpha edges over a 20% background");
+                            frame.Save(Path.Combine(root, "glass-antialiased-text.png"), ImageFormat.Png);
+                            foreach (bool glass in new[] { false, true })
+                            {
+                                settings.Glass = glass;
+                                Set(form, "glassAmbientBrightness", 255);
+                                Call(form, "ApplyGlass");
+                                graphics.Clear(Color.Transparent);
+                                background.GetType().GetMethod("PaintFrame", Private).Invoke(background, new object[] { graphics });
+                                Check(Enumerable.Range(sample.Top, sample.Height)
+                                    .SelectMany(y => Enumerable.Range(sample.Left, sample.Width).Select(x => frame.GetPixel(x, y)))
+                                    .Any(c => c.A >= 245 && c.R < 30),
+                                    "bright backdrop uses dark opaque text in " + (glass ? "glass" : "regular") + " mode");
+                            }
+                            frame.Save(Path.Combine(root, "glass-bright-text.png"), ImageFormat.Png);
+                        }
+                        Set(form, "glassAmbientBrightness", 0);
+                        settings.OpacityPercent = null;
                         form.Opacity = 0;
                         Call(form, "ApplyGlass");
                         CheckGlassCorners(form, "expanded");
