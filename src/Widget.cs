@@ -796,12 +796,12 @@ namespace TramNoi
             var original = state.OpacityPercent;
             var value = LabelAt(dialog, "", 15, 8, 298, 24, 10F, TextColor, true);
             var slider = new TrackBar { Bounds = new Rectangle(13, 34, 302, 29),
-                Maximum = 100 - Settings.MinimumOpacityPercent, SmallChange = 1, LargeChange = 3,
+                Maximum = 100 - Settings.MinimumOpacityPercent, SmallChange = 1, LargeChange = 10,
                 TickStyle = TickStyle.None, AutoSize = false, BackColor = Surface,
                 Value = 100 - ConfiguredOpacityPercent, AccessibleName = "Độ trong suốt của viên thuốc" };
             dialog.Controls.Add(slider);
-            LabelAt(dialog, "Mờ đục", 16, 64, 98, 20, 8F, Muted);
-            LabelAt(dialog, "Trong hơn", 212, 64, 100, 20, 8F, Muted).TextAlign = ContentAlignment.MiddleRight;
+            LabelAt(dialog, "0% · Mờ đục", 16, 64, 115, 20, 8F, Muted);
+            LabelAt(dialog, slider.Maximum + "% · Trong hơn", 192, 64, 120, 20, 8F, Muted).TextAlign = ContentAlignment.MiddleRight;
             MotionButton automatic = null;
             Action refresh = delegate
             {

@@ -26,7 +26,7 @@ namespace TramNoi
     [DataContract]
     internal sealed class Settings
     {
-        internal const int MinimumOpacityPercent = 85;
+        internal const int MinimumOpacityPercent = 20;
         [DataMember] public string ScreenName = "";
         [DataMember] public int Position = 1;
         [DataMember] public bool AlwaysOnTop = true;

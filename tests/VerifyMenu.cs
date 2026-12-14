@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 namespace TramNoi
@@ -9,6 +10,9 @@ namespace TramNoi
     internal static class VerifyMenu
     {
         private const BindingFlags Hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+
+        [DllImport("user32.dll")]
+        private static extern bool GetLayeredWindowAttributes(IntPtr window, out uint color, out byte alpha, out uint flags);
         private static void Check(bool pass, string label)
         {
             if (!pass) throw new Exception(label);
@@ -61,19 +65,30 @@ namespace TramNoi
                         dialog.Opacity = 0;
                         dialog.Show();
                         var slider = dialog.Controls.OfType<TrackBar>().Single();
-                        slider.Value = 7;
-                        double expected = SystemInformation.HighContrast ? 1 : .93;
+                        Check(slider.Minimum == 0 && slider.Maximum == 80, "the transparency slider covers the full 0–80% range");
+                        slider.Value = 37;
+                        double expected = SystemInformation.HighContrast ? 1 : .63;
                         Check(Math.Abs(form.Opacity - expected) < .005 &&
-                            dialog.Controls.OfType<Label>().Any(label => label.Text == "7% trong suốt"),
+                            dialog.Controls.OfType<Label>().Any(label => label.Text == "37% trong suốt"),
                             "slider previews an individual percentage immediately");
+                        slider.Value = 0;
+                        Check(form.Opacity == 1, "zero transparency makes the whole widget opaque");
+                        slider.Value = 80;
+                        if (!SystemInformation.HighContrast)
+                        {
+                            uint color, flags;
+                            byte alpha;
+                            Check(GetLayeredWindowAttributes(form.Handle, out color, out alpha, out flags) &&
+                                (flags & 2) != 0 && alpha == 51, "80% sets 20% opacity on the entire native widget");
+                        }
                         dialog.Close();
-                        Check(new SettingsFile(path).Read().OpacityPercent == 93, "closing the slider saves the selected amount");
+                        Check(new SettingsFile(path).Read().OpacityPercent == 20, "closing the slider preserves 80% transparency");
                     }
                     using (var dialog = (Form)Call(form, "CreateOpacityDialog"))
                     {
                         dialog.Opacity = 0;
                         dialog.Show();
-                        Check(dialog.Controls.OfType<TrackBar>().Single().Value == 7, "reopening the slider restores the saved amount");
+                        Check(dialog.Controls.OfType<TrackBar>().Single().Value == 80, "reopening the slider restores the saved amount");
                         dialog.Controls.OfType<Button>().Single(button => button.Text == "Tự động").PerformClick();
                         dialog.Close();
                         Check(form.Opacity == 1 && new SettingsFile(path).Read().OpacityPercent == null,
