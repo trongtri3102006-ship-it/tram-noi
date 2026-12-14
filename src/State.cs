@@ -26,6 +26,7 @@ namespace TramNoi
     [DataContract]
     internal sealed class Settings
     {
+        internal const int MinimumOpacityPercent = 85;
         [DataMember] public string ScreenName = "";
         [DataMember] public int Position = 1;
         [DataMember] public bool AlwaysOnTop = true;
@@ -68,7 +69,7 @@ namespace TramNoi
                 state.Water = state.Water ?? new Dictionary<string, int>();
                 if (state.WaterGoal < 250) state.WaterGoal = 2000;
                 if (state.OpacityPercent.HasValue)
-                    state.OpacityPercent = Math.Max(85, Math.Min(100, state.OpacityPercent.Value));
+                    state.OpacityPercent = Math.Max(Settings.MinimumOpacityPercent, Math.Min(100, state.OpacityPercent.Value));
                 state.Position = Placement.Normalize(state.Position);
                 return state;
             }

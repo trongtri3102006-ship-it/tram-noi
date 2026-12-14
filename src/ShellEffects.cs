@@ -10,7 +10,7 @@ namespace TramNoi
     internal sealed partial class Widget
     {
         private const int OrbitExtent = 42;
-        private const double GlassOpacity = .96;
+        private const int GlassOpacityPercent = 96;
         private bool fullscreenHidden;
         private long nextFullscreenCheck;
         private int orbitSpace;
@@ -21,6 +21,11 @@ namespace TramNoi
         private double glassReflection = .33;
 
         internal bool GlassStyled { get { return glassStyled; } }
+
+        private int ConfiguredOpacityPercent
+        {
+            get { return state.OpacityPercent ?? (state.Glass == true ? GlassOpacityPercent : 100); }
+        }
 
         [DllImport("user32.dll")]
         private static extern bool GetWindowRect(IntPtr window, out NativeBounds bounds);
@@ -42,9 +47,7 @@ namespace TramNoi
             if (IsDisposed) return;
             glassStyled = state != null && state.Glass == true && !SystemInformation.HighContrast;
             // Layer the existing region so translucency follows its rounded outline.
-            double opacity = glassStyled ? GlassOpacity : 1;
-            if (state != null && state.OpacityPercent.HasValue && !SystemInformation.HighContrast)
-                opacity = state.OpacityPercent.Value / 100.0;
+            double opacity = state == null || SystemInformation.HighContrast ? 1 : ConfiguredOpacityPercent / 100.0;
             if (Opacity > 0 && Opacity != opacity) Opacity = opacity;
             Invalidate(true);
         }

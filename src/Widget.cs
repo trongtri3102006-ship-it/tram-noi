@@ -775,29 +775,55 @@ namespace TramNoi
             return item;
         }
 
-        private ToolStripMenuItem CreateOpacityMenu()
+        private void ShowOpacityDialog()
         {
-            var menu = new ToolStripMenuItem("Độ trong suốt");
-            menu.DropDown.BackColor = Surface;
-            menu.DropDown.ForeColor = TextColor;
-            menu.DropDown.Renderer = new ToolStripProfessionalRenderer(new NeutralMenuColors());
-            var levels = new int?[] { null, 100, 96, 90, 85 };
-            var names = new[] { "Tự động", "Mờ đục", "Trong nhẹ", "Trong vừa", "Trong nhiều" };
-            for (int i = 0; i < levels.Length; i++)
+            using (var dialog = CreateOpacityDialog())
             {
-                int? level = levels[i];
-                var item = new ToolStripMenuItem(names[i]) { Checked = state.OpacityPercent == level };
-                item.Click += delegate
-                {
-                    state.OpacityPercent = level;
-                    foreach (ToolStripMenuItem choice in menu.DropDownItems)
-                        choice.Checked = choice == item;
-                    SaveState();
-                    ApplyGlass();
-                };
-                menu.DropDownItems.Add(item);
+                var area = WidgetScreen().WorkingArea;
+                int x = Left + (Width - dialog.Width) / 2;
+                int y = Bottom + 8;
+                if (y + dialog.Height > area.Bottom) y = Top - dialog.Height - 8;
+                dialog.StartPosition = FormStartPosition.Manual;
+                dialog.Location = new Point(Math.Max(area.Left, Math.Min(x, area.Right - dialog.Width)),
+                    Math.Max(area.Top, y));
+                dialog.ShowDialog(this);
             }
-            return menu;
+        }
+
+        private Form CreateOpacityDialog()
+        {
+            var dialog = Dialog("Độ trong suốt", 328, 136);
+            var original = state.OpacityPercent;
+            var value = LabelAt(dialog, "", 15, 8, 298, 24, 10F, TextColor, true);
+            var slider = new TrackBar { Bounds = new Rectangle(13, 34, 302, 29),
+                Maximum = 100 - Settings.MinimumOpacityPercent, SmallChange = 1, LargeChange = 3,
+                TickStyle = TickStyle.None, AutoSize = false, BackColor = Surface,
+                Value = 100 - ConfiguredOpacityPercent, AccessibleName = "Độ trong suốt của viên thuốc" };
+            dialog.Controls.Add(slider);
+            LabelAt(dialog, "Mờ đục", 16, 64, 98, 20, 8F, Muted);
+            LabelAt(dialog, "Trong hơn", 212, 64, 100, 20, 8F, Muted).TextAlign = ContentAlignment.MiddleRight;
+            MotionButton automatic = null;
+            Action refresh = delegate
+            {
+                value.Text = (state.OpacityPercent.HasValue ? "" : "Tự động · ") + slider.Value + "% trong suốt";
+                automatic.Enabled = state.OpacityPercent.HasValue;
+                ApplyGlass();
+            };
+            automatic = ButtonAt(dialog, "Tự động", 15, 94, 100, 29, delegate
+            {
+                slider.Value = state.Glass == true ? 100 - GlassOpacityPercent : 0;
+                state.OpacityPercent = null;
+                refresh();
+            });
+            slider.ValueChanged += delegate
+            {
+                state.OpacityPercent = 100 - slider.Value;
+                refresh();
+            };
+            dialog.AcceptButton = ButtonAt(dialog, "Xong", 228, 94, 85, 29, dialog.Close, true);
+            dialog.FormClosed += delegate { if (state.OpacityPercent != original) SaveState(); };
+            refresh();
+            return dialog;
         }
 
         private ContextMenuStrip BuildQuickMenu()
@@ -812,7 +838,7 @@ namespace TramNoi
             var items = settings.DropDownItems;
             items.Add(CreateStartupItem());
             items.Add(CreateGlassItem());
-            items.Add(CreateOpacityMenu());
+            items.Add("Độ trong suốt", null, delegate { ShowOpacityDialog(); });
             if (MusicPage)
             {
                 items.Add(new ToolStripSeparator());

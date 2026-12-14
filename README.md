@@ -16,24 +16,24 @@ Trạm Nổi là thanh tiện ích nổi cho Windows. Khi thu gọn, viên thu�
 Bản 1.0 chưa ký số. Bạn có thể kiểm tra bản tải bằng lệnh `Get-FileHash .\TramNoi.exe -Algorithm SHA256`.
 
 ```text
-97100E370D772B2FE81F225C67DDFCA0636C8F5C16EB274A1BD487F3A759F41D
+5FC2CF055DE26BD8AB916B921E2DB620EA81F6662D0222479B59AD69FA5207E4
 ```
 
-## Mới trong 1.0
+## Giao diện và thông báo
 
 - Biểu tượng mạng xuất hiện thoáng qua khi Windows báo có hoặc mất kết nối Internet. Khi kết nối lại, các vạch tín hiệu sáng dần.
-- Chỉnh tại **⋯ → Cài đặt → Độ trong suốt**. Chọn **Tự động**, **Mờ đục**, **Trong nhẹ**, **Trong vừa** hoặc **Trong nhiều**. Chế độ tương phản cao của Windows ưu tiên nền mờ đục.
+- Mở **⋯ → Cài đặt → Độ trong suốt** rồi kéo thanh trượt để xem thay đổi ngay trên viên thuốc. Mức đã chọn được lưu khi đóng hộp thoại. Chọn **Tự động** để dùng mức mặc định theo chế độ Kính mờ. Chế độ tương phản cao của Windows ưu tiên nền mờ đục.
 
 ## Ghim lời bài hát
 
 Trong **Nhạc**, mở lời bài hát rồi bấm biểu tượng **ghim** bên phải hàng điều khiển phát nhạc. Viên thuốc giữ kích thước mở rộng khi rời chuột, chuyển cửa sổ hoặc đổi bài. Bấm lại biểu tượng ghim để bật lại tự thu gọn. Lệnh thu gọn và chuyển sang mục khác cũng kết thúc phiên ghim.
 
-## Kính mờ trong 1.9.8
+## Kính mờ
 
 - **Kính mờ** dùng nền tối hơi trong, viền phản sáng theo con trỏ và màu viền lấy từ ảnh bìa. Nền được cắt theo các góc bo khi mở rộng, thu gọn và đặt ở mép màn hình.
 - Bật trong **⋯ → Cài đặt → Kính mờ** hoặc từ menu ở khay hệ thống. Chế độ tương phản cao của Windows sẽ tạm tắt hiệu ứng kính.
 
-## Mới trong 1.9.6
+## Tiện ích
 
 - Khi thả tệp lên viên thuốc, Trạm Nổi lưu lối tắt và mở **Khay tệp** ngay trong viên thuốc. Chọn tệp để mở hoặc bấm **Quản lý khay**.
 - Bấm **Hẹn giờ** trong **Hôm nay** để điều khiển bộ đếm ngay trong viên thuốc. Khi tự thu nhỏ, bộ đếm tiếp tục chạy. Rê chuột vào lại để mở đúng chức năng vừa dùng. Bấm **Quay lại** để về mục chính.
