@@ -176,6 +176,14 @@ namespace TramNoi
                             background.Bounds == form.Bounds &&
                             GetWindow(form.Handle, 2) == background.Handle,
                             "glass adds a shaped translucent background behind fully opaque content");
+                        Call(form, "ObserveSwitcherEvent", IntPtr.Zero, 0x0014U, IntPtr.Zero, 0, 0, 0U, 0U);
+                        using (var graphics = form.CreateGraphics())
+                            Check(form.Region.IsEmpty(graphics) && !background.Visible,
+                                "Alt+Tab hides both the main surface and the glass");
+                        Call(form, "ObserveSwitcherEvent", IntPtr.Zero, 0x0015U, IntPtr.Zero, 0, 0, 0U, 0U);
+                        using (var graphics = form.CreateGraphics())
+                            Check(!form.Region.IsEmpty(graphics) && background.Visible && (bool)Read(form, "expanded"),
+                                "leaving Alt+Tab restores the same expanded widget");
                         settings.OpacityPercent = 20;
                         Call(form, "ApplyGlass");
                         Wait();

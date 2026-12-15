@@ -16,6 +16,8 @@ namespace TramNoi
         private struct WinRect { public int Left, Top, Right, Bottom; }
         [DllImport("user32.dll")]
         private static extern int GetWindowRgnBox(IntPtr window, out WinRect rectangle);
+        [DllImport("user32.dll", EntryPoint = "GetWindowLongW")]
+        private static extern int GetWindowStyle(IntPtr window, int index);
 
         private const BindingFlags Hidden = BindingFlags.Instance | BindingFlags.NonPublic;
         private static string root;
@@ -87,11 +89,16 @@ namespace TramNoi
                 var store = new SettingsFile(data);
                 Check(Browser("chrome") && Browser("MSEDGE") && Browser("firefox") && Browser("YouTube") &&
                     !Browser("explorer") && !Browser("msedgewebview2"), "browser window process names are classified");
+                var fullscreenCandidate = typeof(Widget).GetMethod("IsFullscreenCandidate", BindingFlags.Static | BindingFlags.NonPublic);
+                Check(new[] { "Shell_TrayWnd", "Shell_SecondaryTrayWnd", "TaskListThumbnailWnd", "CabinetWClass" }
+                    .All(name => !(bool)fullscreenCandidate.Invoke(null, new object[] { name })),
+                    "the taskbar, grouped thumbnails and File Explorer cannot trigger fullscreen hiding");
                 using (var form = new Widget(data, false))
                 {
                     form.Opacity = 0;
                     form.Show();
                     Application.DoEvents();
+                    Check((GetWindowStyle(form.Handle, -20) & 0x00040080) == 0x80, "the widget is excluded from the Alt+Tab list");
                     WinRect visible;
                     Check(GetWindowRgnBox(form.Handle, out visible) != 0 && visible.Right - visible.Left >= 138 &&
                         visible.Bottom - visible.Top == 42, "normal desktop starts with a visible pill");
@@ -102,6 +109,12 @@ namespace TramNoi
                     Check(GetWindowRgnBox(form.Handle, out visible) != 0 && visible.Bottom - visible.Top == 10 &&
                         !form.Region.IsVisible(form.Width / 2, 18), "browser mode applies a real 10-pixel Windows hit region");
                     Shot(form, "tucked");
+                    Call(form, "RestoreAfterBrowserClose");
+                    Wait();
+                    Check(Field<bool>(form, "expanded") && form.Size == new Size(444, 171),
+                        "closing the browser automatically opens a widget tucked by the browser");
+                    Call(form, "UpdateBrowserState", true);
+                    Wait();
                     Hover(form, 500);
                     var page = Field<Panel>(form, "page");
 
@@ -171,10 +184,16 @@ namespace TramNoi
                     Wait();
                     Check(!Field<bool>(form, "expanded") && GetWindowRgnBox(form.Handle, out visible) != 0 &&
                         visible.Bottom - visible.Top == 10, "leaving the widget after navigation restores the browser edge grip");
+                    typeof(Widget).GetField("hoverBlocked", Hidden).SetValue(form, true);
                     Call(form, "UpdateBrowserState", false);
                     Wait();
                     Check(GetWindowRgnBox(form.Handle, out visible) != 0 && visible.Bottom - visible.Top == 42,
                         "switching away from the browser restores the pill");
+                    bool nearOldGrip = (bool)Call(form, "IsHoverPoint", new Point(form.Width / 2, -4));
+                    Call(form, "FollowInteraction", nearOldGrip, false, false, 2010L);
+                    Call(form, "FollowInteraction", nearOldGrip, false, false, 2200L);
+                    Wait();
+                    Check(nearOldGrip && Field<bool>(form, "expanded"), "browser exit re-enables hover at the old grip position");
 
                     Hover(form, 2200);
                     prevPage.PerformClick();

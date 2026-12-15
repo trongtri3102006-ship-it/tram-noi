@@ -14,6 +14,13 @@ namespace TramNoi
         private const int OrbitExtent = 42;
         private const int GlassOpacityPercent = 96;
         private bool fullscreenHidden;
+        private bool switcherHidden;
+        private bool switchingApps;
+        private long switchStarted;
+        private IntPtr switcherWindow;
+        private IntPtr switchEventHook;
+        private IntPtr switchWindowHook;
+        private WindowEvent windowEvent;
         private long nextFullscreenCheck;
         private int orbitSpace;
         private int orbitFrom;
@@ -44,6 +51,22 @@ namespace TramNoi
 
         [DllImport("user32.dll")]
         private static extern bool IsZoomed(IntPtr window);
+
+        [DllImport("user32.dll")]
+        private static extern bool IsWindowVisible(IntPtr window);
+        [DllImport("user32.dll")]
+        private static extern bool IsWindow(IntPtr window);
+        [DllImport("user32.dll")]
+        private static extern short GetAsyncKeyState(int key);
+
+        private delegate void WindowEvent(IntPtr hook, uint kind, IntPtr window, int objectId, int childId,
+            uint eventThread, uint time);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr SetWinEventHook(uint first, uint last, IntPtr module, WindowEvent callback,
+            uint process, uint thread, uint flags);
+        [DllImport("user32.dll")]
+        private static extern bool UnhookWinEvent(IntPtr hook);
 
         [DllImport("user32.dll")]
         private static extern bool SetWindowPos(IntPtr window, IntPtr insertAfter, int x, int y, int width, int height, uint flags);
@@ -99,7 +122,7 @@ namespace TramNoi
         private void SyncGlassBackground()
         {
             if (glassBackground == null || IsDisposed) return;
-            if (!Visible || !IsHandleCreated || fullscreenHidden || Opacity == 0)
+            if (!Visible || !IsHandleCreated || fullscreenHidden || switcherHidden || Opacity == 0)
             {
                 if (glassBackground.Visible) glassBackground.Hide();
                 return;
@@ -380,7 +403,8 @@ namespace TramNoi
                 get
                 {
                     var parameters = base.CreateParams;
-                    parameters.ExStyle |= 0x08000000 | 0x00000080 | 0x00080000; // No activation, tool window, per-pixel alpha.
+                    parameters.ExStyle = (parameters.ExStyle & ~0x00040000) |
+                        0x08000000 | 0x00000080 | 0x00080000; // No activation, tool window, per-pixel alpha.
                     return parameters;
                 }
             }
@@ -534,6 +558,7 @@ namespace TramNoi
                 const int dropShadow = 0x00020000;
                 var parameters = base.CreateParams;
                 parameters.ClassStyle |= dropShadow;
+                parameters.ExStyle = (parameters.ExStyle & ~0x00040000) | 0x00000080; // Keep the widget out of Alt+Tab.
                 return parameters;
             }
         }
@@ -546,6 +571,85 @@ namespace TramNoi
                 window.Bottom >= monitor.Bottom - margin;
         }
 
+        private static string WindowClass(IntPtr window)
+        {
+            if (window == IntPtr.Zero) return "";
+            var name = new StringBuilder(96);
+            return GetClassName(window, name, name.Capacity) == 0 ? "" : name.ToString();
+        }
+
+        private static bool IsTaskbarSurface(string name)
+        {
+            return name == "Shell_TrayWnd" || name == "Shell_SecondaryTrayWnd" ||
+                name == "TaskListThumbnailWnd" || name == "TaskListOverlayWnd" || name == "TrayNotifyWnd";
+        }
+
+        private static bool IsSwitcherSurface(string name)
+        {
+            return name == "MultitaskingViewFrame" || name == "TaskSwitcherWnd" || name == "Flip3D";
+        }
+
+        private static bool IsFullscreenCandidate(string name)
+        {
+            return !IsTaskbarSurface(name) && !IsSwitcherSurface(name) && name != "Progman" &&
+                name != "WorkerW" && name != "CabinetWClass" && name != "ExploreWClass";
+        }
+
+        private void StartSwitcherEvents()
+        {
+            windowEvent = ObserveSwitcherEvent;
+            switchEventHook = SetWinEventHook(0x0014, 0x0015, IntPtr.Zero, windowEvent, 0, 0, 0);
+            switchWindowHook = SetWinEventHook(0x8002, 0x8003, IntPtr.Zero, windowEvent, 0, 0, 0);
+        }
+
+        private void StopSwitcherEvents()
+        {
+            if (switchEventHook != IntPtr.Zero) UnhookWinEvent(switchEventHook);
+            if (switchWindowHook != IntPtr.Zero) UnhookWinEvent(switchWindowHook);
+            switchEventHook = switchWindowHook = IntPtr.Zero;
+        }
+
+        private void ObserveSwitcherEvent(IntPtr hook, uint kind, IntPtr window, int objectId, int childId,
+            uint eventThread, uint time)
+        {
+            if (IsDisposed || !IsHandleCreated) return;
+            switch (kind)
+            {
+                case 0x0014:
+                    switchingApps = true;
+                    switchStarted = interactionTime.ElapsedMilliseconds;
+                    break;
+                case 0x0015: switchingApps = false; break;
+                case 0x8002:
+                    if (objectId != 0 || childId != 0 || !IsSwitcherSurface(WindowClass(window))) return;
+                    switcherWindow = window;
+                    break;
+                case 0x8003:
+                    if (objectId != 0 || childId != 0 || window == IntPtr.Zero || switcherWindow != window) return;
+                    switcherWindow = IntPtr.Zero;
+                    switchingApps = false;
+                    break;
+            }
+            RefreshSwitcherVisibility(WindowClass(GetForegroundWindow()));
+        }
+
+        private void RefreshSwitcherVisibility(string windowClass)
+        {
+            bool shellOverlay = switcherWindow != IntPtr.Zero && IsWindowVisible(switcherWindow);
+            bool chooser = shellOverlay || IsSwitcherSurface(windowClass);
+            if (switchingApps && !chooser && interactionTime.ElapsedMilliseconds - switchStarted > 500 &&
+                GetAsyncKeyState(0x12) >= 0) switchingApps = false;
+            SetSwitcherHidden(switchingApps || chooser);
+        }
+
+        private void SetSwitcherHidden(bool hide)
+        {
+            if (switcherHidden == hide) return;
+            switcherHidden = hide;
+            hoveredSince = leftSince = -1;
+            UpdateChrome();
+        }
+
         private void CheckFullscreen(IntPtr foreground, bool paused, long now)
         {
             if (paused || now < nextFullscreenCheck) return;
@@ -554,12 +658,10 @@ namespace TramNoi
             if (foreground != IntPtr.Zero && foreground != Handle && GetAncestor(foreground, 3) != Handle)
             {
                 Screen screen = Screen.FromHandle(foreground);
-                var name = new StringBuilder(64);
-                GetClassName(foreground, name, name.Capacity);
-                string windowClass = name.ToString();
+                string windowClass = WindowClass(foreground);
                 NativeBounds bounds;
-                if (screen.DeviceName == WidgetScreen().DeviceName && windowClass != "Progman" &&
-                    windowClass != "WorkerW" && windowClass != "Shell_TrayWnd" && windowClass != "Shell_SecondaryTrayWnd" &&
+                if (screen.DeviceName == WidgetScreen().DeviceName && IsFullscreenCandidate(windowClass) &&
+                    !IsTaskbarSurface(WindowClass(GetAncestor(foreground, 3))) &&
                     GetWindowRect(foreground, out bounds))
                 {
                     bool normalMaximized = IsZoomed(foreground) && (GetWindowStyle(foreground, -16) & 0x00C00000) != 0;

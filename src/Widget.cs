@@ -168,6 +168,7 @@ namespace TramNoi
             tick.Start();
             if (showTray)
             {
+                StartSwitcherEvents();
                 interaction.Tick += delegate { TrackInteraction(); };
                 interaction.Start();
                 StartMediaWatch();
@@ -354,25 +355,47 @@ namespace TramNoi
                 (quickMenu != null && quickMenu.Visible) ||
                 (screenSelector != null && !screenSelector.IsDisposed && screenSelector.DroppedDown);
             var foreground = GetForegroundWindow();
+            string windowClass = WindowClass(foreground);
+            RefreshSwitcherVisibility(windowClass);
+            if (switcherHidden) return;
             long now = interactionTime.ElapsedMilliseconds;
             CheckFullscreen(foreground, paused, now);
             UpdateGlassContrast(now);
-            if (fullscreenHidden || shelfDrag) return;
+            if (shelfDrag) return;
             const uint rootOwner = 3;
+            bool shellPopup = IsTaskbarSurface(windowClass) || IsTaskbarSurface(WindowClass(GetAncestor(foreground, rootOwner)));
             bool foreignSwitch = !paused && foreground != IntPtr.Zero &&
-                foreground != previousForeground && foreground != Handle && GetAncestor(foreground, rootOwner) != Handle;
-            if (!paused) previousForeground = foreground;
+                !shellPopup && foreground != previousForeground && foreground != Handle &&
+                GetAncestor(foreground, rootOwner) != Handle;
+            bool browserClosed = !paused && browserForeground && recentBrowser != IntPtr.Zero && !IsWindow(recentBrowser);
+            if (!paused && !shellPopup) previousForeground = foreground;
             if (foreignSwitch)
             {
                 bool browser = IsBrowserWindow(foreground);
                 if (browser) recentBrowser = foreground;
-                UpdateBrowserState(browser);
+                if (!browser && browserClosed)
+                {
+                    RestoreAfterBrowserClose();
+                    foreignSwitch = false;
+                }
+                else UpdateBrowserState(browser);
             }
+            else if (browserClosed) RestoreAfterBrowserClose();
 
+            if (fullscreenHidden) return;
             Point pointer = PointToClient(Cursor.Position);
-            bool inside = ClientRectangle.Contains(pointer) && (Region == null || Region.IsVisible(pointer));
+            bool inside = IsHoverPoint(pointer);
             MoveGlassReflection(pointer, inside && !paused);
             FollowInteraction(inside, paused, foreignSwitch, now);
+        }
+
+        private bool IsHoverPoint(Point pointer)
+        {
+            if (ClientRectangle.Contains(pointer) && (Region == null || Region.IsVisible(pointer))) return true;
+            // Chrome's grip sits just above the normal pill. Keep that strip reachable when the pill returns.
+            if (expanded || Tucked || Vertical || pointer.Y >= 0 || pointer.Y < -TopAirGap) return false;
+            var surface = ExposedSurface();
+            return pointer.X >= surface.Left && pointer.X < surface.Right;
         }
 
         private static bool IsBrowserWindow(IntPtr foreground)
@@ -403,8 +426,19 @@ namespace TramNoi
         {
             if (active == browserForeground) return;
             browserForeground = active;
+            if (!active)
+            {
+                hoverBlocked = false;
+                hoveredSince = -1;
+            }
             if (active && expanded && !KeepLyricsExpanded) Collapse();
             else if (!expanded) ApplyPosition(true);
+        }
+
+        private void RestoreAfterBrowserClose()
+        {
+            UpdateBrowserState(false);
+            if (!expanded && !state.ManualDock && !fullscreenHidden) OpenFromTray();
         }
 
         private void SetManualDock(bool dock)
@@ -929,7 +963,7 @@ namespace TramNoi
             get { return openness >= .8 && Width >= ExpandedSize().Width - 12; }
         }
 
-        private bool ShowLivePanel { get { return expanded && !geometry.IsRunning && !fullscreenHidden && ShowPanel; } }
+        private bool ShowLivePanel { get { return expanded && !geometry.IsRunning && !fullscreenHidden && !switcherHidden && ShowPanel; } }
 
         private Rectangle ExposedSurface()
         {
@@ -961,8 +995,8 @@ namespace TramNoi
             if (more != null) more.Visible = show;
             if (viewport != null) viewport.Visible = show;
             UpdatePageArrows();
-            var nextSurface = fullscreenHidden && !geometry.IsRunning ? Rectangle.Empty : ExposedSurface();
-            var nextOrbit = OrbitArea();
+            var nextSurface = switcherHidden || (fullscreenHidden && !geometry.IsRunning) ? Rectangle.Empty : ExposedSurface();
+            var nextOrbit = switcherHidden ? Rectangle.Empty : OrbitArea();
             int nextRadius = SurfaceRadius(nextSurface);
             if (nextSurface != regionSurface || nextRadius != regionRadius || nextOrbit != regionOrbit)
             {
@@ -1207,11 +1241,15 @@ namespace TramNoi
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing && glassBackground != null)
+            if (disposing)
             {
-                glassBackground.ContextMenuStrip = null;
-                glassBackground.Dispose();
-                glassBackground = null;
+                StopSwitcherEvents();
+                if (glassBackground != null)
+                {
+                    glassBackground.ContextMenuStrip = null;
+                    glassBackground.Dispose();
+                    glassBackground = null;
+                }
             }
             base.Dispose(disposing);
         }
