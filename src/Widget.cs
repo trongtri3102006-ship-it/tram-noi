@@ -86,6 +86,7 @@ namespace TramNoi
         private string featureTitle;
         private Action buildFeature;
         private IntPtr previousForeground;
+        private long browserHandoffUntil = -1;
         private int lastSecond = -1;
         private bool dataReadable = true;
         private string startupMessage;
@@ -367,20 +368,8 @@ namespace TramNoi
             bool foreignSwitch = !paused && foreground != IntPtr.Zero &&
                 !shellPopup && foreground != previousForeground && foreground != Handle &&
                 GetAncestor(foreground, rootOwner) != Handle;
-            bool browserClosed = !paused && browserForeground && recentBrowser != IntPtr.Zero && !IsWindow(recentBrowser);
             if (!paused && !shellPopup) previousForeground = foreground;
-            if (foreignSwitch)
-            {
-                bool browser = IsBrowserWindow(foreground);
-                if (browser) recentBrowser = foreground;
-                if (!browser && browserClosed)
-                {
-                    RestoreAfterBrowserClose();
-                    foreignSwitch = false;
-                }
-                else UpdateBrowserState(browser);
-            }
-            else if (browserClosed) RestoreAfterBrowserClose();
+            if (!paused && UpdateBrowserInteraction(foreground, foreignSwitch, now)) foreignSwitch = false;
 
             if (fullscreenHidden) return;
             Point pointer = PointToClient(Cursor.Position);
@@ -422,6 +411,32 @@ namespace TramNoi
             }
         }
 
+        private bool UpdateBrowserInteraction(IntPtr foreground, bool foreignSwitch, long now)
+        {
+            if (foreignSwitch && !IsIconic(foreground) && IsBrowserWindow(foreground))
+            {
+                recentBrowser = foreground;
+                browserHandoffUntil = -1;
+                UpdateBrowserState(true);
+                return false;
+            }
+
+            // Foreground changes can arrive before Chrome has actually entered the minimized state.
+            if ((browserForeground || now <= browserHandoffUntil) && recentBrowser != IntPtr.Zero &&
+                (!IsWindow(recentBrowser) || IsIconic(recentBrowser)))
+            {
+                browserHandoffUntil = -1;
+                RestoreAfterBrowserUnavailable();
+                return true;
+            }
+            if (foreignSwitch)
+            {
+                if (browserForeground) browserHandoffUntil = now + 900;
+                UpdateBrowserState(false);
+            }
+            return false;
+        }
+
         private void UpdateBrowserState(bool active)
         {
             if (active == browserForeground) return;
@@ -435,7 +450,7 @@ namespace TramNoi
             else if (!expanded) ApplyPosition(true);
         }
 
-        private void RestoreAfterBrowserClose()
+        private void RestoreAfterBrowserUnavailable()
         {
             UpdateBrowserState(false);
             if (!expanded && !state.ManualDock && !fullscreenHidden) OpenFromTray();

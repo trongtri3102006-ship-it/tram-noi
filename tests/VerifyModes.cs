@@ -109,10 +109,27 @@ namespace TramNoi
                     Check(GetWindowRgnBox(form.Handle, out visible) != 0 && visible.Bottom - visible.Top == 10 &&
                         !form.Region.IsVisible(form.Width / 2, 18), "browser mode applies a real 10-pixel Windows hit region");
                     Shot(form, "tucked");
-                    Call(form, "RestoreAfterBrowserClose");
+                    Call(form, "RestoreAfterBrowserUnavailable");
                     Wait();
                     Check(Field<bool>(form, "expanded") && form.Size == new Size(444, 171),
                         "closing the browser automatically opens a widget tucked by the browser");
+                    using (var browser = new Form { Opacity = 0, ShowInTaskbar = false })
+                    {
+                        browser.Show();
+                        typeof(Widget).GetField("recentBrowser", Hidden).SetValue(form, browser.Handle);
+                        Call(form, "UpdateBrowserState", true);
+                        Wait();
+                        Check(!(bool)Call(form, "UpdateBrowserInteraction", form.Handle, true, 100L),
+                            "switching away alone does not open the widget");
+                        browser.WindowState = FormWindowState.Minimized;
+                        Application.DoEvents();
+                        Check((bool)Call(form, "UpdateBrowserInteraction", form.Handle, false, 220L),
+                            "actual Win32 minimization restores the widget even after the foreground change");
+                        Wait();
+                        Check(Field<bool>(form, "expanded") && form.Size == new Size(444, 171),
+                            "minimizing the browser expands the actual widget");
+                        typeof(Widget).GetField("recentBrowser", Hidden).SetValue(form, IntPtr.Zero);
+                    }
                     Call(form, "UpdateBrowserState", true);
                     Wait();
                     Hover(form, 500);

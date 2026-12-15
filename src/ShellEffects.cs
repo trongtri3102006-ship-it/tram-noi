@@ -57,6 +57,8 @@ namespace TramNoi
         [DllImport("user32.dll")]
         private static extern bool IsWindow(IntPtr window);
         [DllImport("user32.dll")]
+        private static extern bool IsIconic(IntPtr window);
+        [DllImport("user32.dll")]
         private static extern short GetAsyncKeyState(int key);
 
         private delegate void WindowEvent(IntPtr hook, uint kind, IntPtr window, int objectId, int childId,
